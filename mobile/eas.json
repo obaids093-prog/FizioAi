@@ -6,8 +6,19 @@
     "preview": {
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://mgncqmjbhembadyeorxv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_6Ci7I0gQ6GzI7JVdpfLR0g_juCnXrvR",
+        "EXPO_PUBLIC_API_BASE_URL": "https://fizioai-ss7x.onrender.com/api/v1"
       }
     },
-    "production": {}
+    "production": {
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://mgncqmjbhembadyeorxv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_6Ci7I0gQ6GzI7JVdpfLR0g_juCnXrvR",
+        "EXPO_PUBLIC_API_BASE_URL": "https://fizioai-ss7x.onrender.com/api/v1"
+      }
+    }
   }
 }
