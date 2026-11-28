@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
 import { BODY_AREAS, COLORS, FONTS } from '../theme';
@@ -8,6 +9,7 @@ import { generatePlan, transcribeAudioFile } from '../services/api';
 import ScaleButton from '../components/ScaleButton';
 
 export default function RecordScreen({ lang, onPlanGenerated }) {
+  const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
@@ -95,7 +97,7 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
       <View style={styles.card}>
         <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'recordTitle')}</Text>
 
@@ -132,8 +134,8 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
           onPress={isRecording ? stopRecording : startRecording}
           disabled={Boolean(busyMsg)}
         >
-          <Ionicons name={isRecording ? 'stop-circle' : 'mic'} size={28} color="#fff" />
-          <Text style={styles.micText}>
+          <Ionicons name={isRecording ? 'stop-circle' : 'mic'} size={24} color={isRecording ? '#fff' : COLORS.primary} />
+          <Text style={[styles.micText, isRecording && { color: '#fff' }]}>
             {isRecording ? `${t(lang, 'stopRecord')} (${recSeconds}s)` : t(lang, 'tapRecord')}
           </Text>
         </ScaleButton>
@@ -164,21 +166,53 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
-  card: { backgroundColor: COLORS.card, borderRadius: 24, padding: 20, borderWidth: 1, borderColor: COLORS.outline },
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+    elevation: 2,
+    shadowColor: '#101A3A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
   title: { fontFamily: FONTS.extraBold, fontSize: 20, color: COLORS.text, marginBottom: 8 },
   label: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.muted, marginTop: 10, marginBottom: 6 },
   input: { backgroundColor: COLORS.surfaceLow, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: FONTS.regular, color: COLORS.text, borderWidth: 1, borderColor: COLORS.outline },
   textArea: { minHeight: 120, textAlignVertical: 'top', marginTop: 12 },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, backgroundColor: COLORS.primaryTint, marginRight: 8 },
+  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, backgroundColor: COLORS.primaryTint, marginRight: 8 },
   chipActive: { backgroundColor: COLORS.primary },
   chipText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.text },
-  micBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: COLORS.primaryContainer, borderRadius: 20, paddingVertical: 16 },
-  micBtnActive: { backgroundColor: COLORS.error },
-  micText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 15 },
+  micBtn: {
+    width: '100%',
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    borderRadius: 28,
+  },
+  micBtnActive: { backgroundColor: COLORS.error, borderColor: COLORS.error },
+  micText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 16 },
   busyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
   busyText: { fontFamily: FONTS.semiBold, color: COLORS.primary, fontSize: 14 },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.primary, borderRadius: 30, paddingVertical: 15, marginTop: 16 },
-  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 15 },
+  primaryBtn: {
+    width: '100%',
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.primary,
+    borderRadius: 28,
+    marginTop: 16,
+  },
+  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
   errBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 14, marginBottom: 8 },
   errText: { flex: 1, color: COLORS.errorText, fontFamily: FONTS.semiBold, fontSize: 13 },
   urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },

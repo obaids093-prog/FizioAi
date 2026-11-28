@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Animated, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SplashScreen from 'expo-splash-screen';
@@ -7,9 +7,9 @@ import { useFonts, Sora_400Regular, Sora_600SemiBold, Sora_700Bold, Sora_800Extr
 import { NotoNastaliqUrdu_400Regular, NotoNastaliqUrdu_700Bold } from '@expo-google-fonts/noto-nastaliq-urdu';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from './src/theme';
-import { t } from './src/i18n';
 import { getSession, signOut } from './src/services/supabaseAuth';
 import { fetchProgress, getCachedProgress, getPlan } from './src/services/api';
+import Logo from './src/components/Logo';
 import ScaleButton from './src/components/ScaleButton';
 import OnboardingView from './src/components/OnboardingView';
 import AuthScreen from './src/screens/AuthScreen';
@@ -39,7 +39,10 @@ function MainApp() {
   const [session, setSession] = useState(null);
   const [lang, setLang] = useState('en');
 
-  const [tab, setTab] = useState('home');
+  const [physioTab, setPhysioTab] = useState('home'); // 'home' | 'patients' | 'settings'
+  const [patientSubView, setPatientSubView] = useState('record'); // 'record' | 'review'
+  const [patientTab, setPatientTab] = useState('today'); // 'today' | 'progress' | 'profile'
+
   const [progressData, setProgressData] = useState(null);
   const [progressLoading, setProgressLoading] = useState(false);
   const [progressError, setProgressError] = useState('');
@@ -106,27 +109,47 @@ function MainApp() {
     setActivePlan(null);
   };
 
-  const switchTab = (next) => {
-    if (next === tab) return;
-    tabFade.setValue(0.4);
-    setTab(next);
+  const animateTab = () => {
+    tabFade.setValue(0.45);
     Animated.timing(tabFade, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+  };
+
+  const switchPhysioTab = (next) => {
+    if (next === physioTab) return;
+    animateTab();
+    setPhysioTab(next);
+  };
+
+  const switchPatientTab = (next) => {
+    if (next === patientTab) return;
+    animateTab();
+    setPatientTab(next);
   };
 
   const openPlanById = async (planId) => {
     try {
       const res = await getPlan(planId);
       setActivePlan(res.plan);
-      switchTab('review');
+      setPatientSubView('review');
+      switchPhysioTab('patients');
     } catch (err) {
       setProgressError(err.message);
     }
   };
 
-  if (!ready || !fontsLoaded) return null;
+  if (!ready || !fontsLoaded) {
+    return (
+      <View style={styles.splashRoot}>
+        <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
+        <Logo size={96} onDark />
+        <Text style={styles.splashBrand}>FizioAI</Text>
+        <Text style={styles.splashTagline}>آپ کی آواز، مریض کی شفا</Text>
+      </View>
+    );
+  }
 
   if (showOnboarding) {
-    return <OnboardingView lang={lang} onFinish={finishOnboarding} />;
+    return <OnboardingView lang={lang} onToggleLang={toggleLang} onFinish={finishOnboarding} />;
   }
 
   if (!session) {
@@ -140,31 +163,56 @@ function MainApp() {
   }
 
   const isUr = lang === 'ur';
-  const physioTabs = [
-    { id: 'home', icon: 'people', label: isUr ? 'مریض' : 'Patients' },
-    { id: 'record', icon: 'mic', label: isUr ? 'ریکارڈ' : 'Record' },
-    { id: 'review', icon: 'document-text', label: isUr ? 'جائزہ' : 'Review' },
-  ];
+  const tabs = role === 'patient'
+    ? [
+        { id: 'today', icon: 'calendar', label: isUr ? 'آج' : 'Today' },
+        { id: 'progress', icon: 'stats-chart', label: isUr ? 'پیش رفت' : 'Progress' },
+        { id: 'profile', icon: 'person', label: isUr ? 'پروفائل' : 'Profile' },
+      ]
+    : [
+        { id: 'home', icon: 'home', label: isUr ? 'ہوم' : 'Home' },
+        { id: 'patients', icon: 'people', label: isUr ? 'مریض' : 'Patients' },
+        { id: 'settings', icon: 'settings', label: isUr ? 'ترتیبات' : 'Settings' },
+      ];
+
+  const activeTabId = role === 'patient' ? patientTab : physioTab;
+  const onTabPress = role === 'patient' ? switchPatientTab : switchPhysioTab;
+  const userName = session?.user?.user_metadata?.full_name || session?.user?.email || 'FizioAI';
 
   return (
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
 
-      <View style={[styles.heroHeader, { paddingTop: Math.max(insets.top + 8, 18) }]}>
-        <View>
-          <Text style={styles.brand}>FizioAI</Text>
-          <Text style={styles.subBrand}>
-            {role === 'physio'
-              ? (isUr ? 'فزیوتھراپسٹ پورٹل' : 'Physiotherapist Workspace')
-              : (isUr ? 'مریض ہوم کیئر' : 'Patient Home Care')}
-          </Text>
+      <View style={[styles.heroHeader, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.brandRow}>
+          <Logo size={40} onDark />
+          <View>
+            <Text style={styles.brand}>FizioAI</Text>
+            <Text style={styles.subBrand}>
+              {role === 'physio'
+                ? (isUr ? 'فزیوتھراپسٹ پورٹل' : 'Physiotherapist')
+                : (isUr ? 'مریض ہوم کیئر' : 'Patient Home Care')}
+            </Text>
+          </View>
         </View>
+
         <View style={styles.headerActions}>
-          <ScaleButton style={styles.pillBtn} onPress={toggleLang}>
-            <Text style={styles.pillText}>{isUr ? 'EN' : 'اردو'}</Text>
+          <ScaleButton
+            style={styles.headerActionBtn}
+            onPress={toggleLang}
+            accessibilityLabel="Toggle language EN or Urdu"
+          >
+            <Ionicons name="language" size={22} color="#fff" />
+            <Text style={styles.headerActionText}>EN | اردو</Text>
           </ScaleButton>
-          <ScaleButton style={styles.pillBtn} onPress={handleLogout}>
-            <Ionicons name="log-out-outline" size={18} color="#fff" />
+
+          <ScaleButton
+            style={styles.headerLogoutBtn}
+            onPress={handleLogout}
+            accessibilityLabel={isUr ? 'لاگ آؤٹ' : 'Log out'}
+          >
+            <Ionicons name="log-out-outline" size={22} color="#fff" />
+            <Text style={styles.headerLogoutText}>{isUr ? 'خروج' : 'Logout'}</Text>
           </ScaleButton>
         </View>
       </View>
@@ -173,56 +221,113 @@ function MainApp() {
         {role === 'patient' ? (
           <PatientHomeScreen
             lang={lang}
+            section={patientTab}
             loading={progressLoading}
             error={progressError}
             data={progressData}
             onRefresh={loadData}
+            onToggleLang={toggleLang}
+            onLogout={handleLogout}
           />
         ) : (
           <>
-            {tab === 'home' && (
+            {physioTab === 'home' && (
               <PhysioHomeScreen
                 lang={lang}
                 loading={progressLoading}
                 error={progressError}
                 data={progressData}
                 onRefresh={loadData}
-                onGoRecord={() => switchTab('record')}
+                onGoRecord={() => {
+                  setPatientSubView('record');
+                  switchPhysioTab('patients');
+                }}
                 onOpenPlan={openPlanById}
               />
             )}
-            {tab === 'record' && (
-              <RecordScreen
-                lang={lang}
-                onPlanGenerated={(plan) => {
-                  setActivePlan(plan);
-                  loadData();
-                  switchTab('review');
-                }}
-              />
+
+            {physioTab === 'patients' && (
+              <View style={{ flex: 1 }}>
+                <View style={styles.subSwitcher}>
+                  <ScaleButton
+                    style={[styles.subPill, patientSubView === 'record' && styles.subPillActive]}
+                    onPress={() => setPatientSubView('record')}
+                  >
+                    <Text style={[styles.subPillText, patientSubView === 'record' && { color: '#fff' }]}>
+                      {isUr ? 'نیا پلان' : 'New Plan'}
+                    </Text>
+                  </ScaleButton>
+                  <ScaleButton
+                    style={[styles.subPill, patientSubView === 'review' && styles.subPillActive]}
+                    onPress={() => setPatientSubView('review')}
+                  >
+                    <Text style={[styles.subPillText, patientSubView === 'review' && { color: '#fff' }]}>
+                      {isUr ? 'جائزہ' : 'AI Review'}
+                    </Text>
+                  </ScaleButton>
+                </View>
+
+                {patientSubView === 'record' ? (
+                  <RecordScreen
+                    lang={lang}
+                    onPlanGenerated={(plan) => {
+                      setActivePlan(plan);
+                      loadData();
+                      setPatientSubView('review');
+                    }}
+                  />
+                ) : (
+                  <PlanReviewScreen
+                    lang={lang}
+                    plan={activePlan}
+                    onPlanUpdated={(p) => { setActivePlan(p); loadData(); }}
+                    onPlanDeleted={() => { setActivePlan(null); loadData(); switchPhysioTab('home'); }}
+                    onGoRecord={() => setPatientSubView('record')}
+                  />
+                )}
+              </View>
             )}
-            {tab === 'review' && (
-              <PlanReviewScreen
-                lang={lang}
-                plan={activePlan}
-                onPlanUpdated={(p) => { setActivePlan(p); loadData(); }}
-                onPlanDeleted={() => { setActivePlan(null); loadData(); switchTab('home'); }}
-                onGoRecord={() => switchTab('record')}
-              />
+
+            {physioTab === 'settings' && (
+              <ScrollView style={styles.settingsScroll} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
+                <View style={styles.settingsCard}>
+                  <View style={styles.brandRow}>
+                    <Logo size={48} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.settingsName}>{userName}</Text>
+                      <Text style={styles.settingsMeta}>{session?.user?.email}</Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.settingsCard}>
+                  <Text style={styles.settingsTitle}>{isUr ? 'زبان تبدیل کریں' : 'App Language'}</Text>
+                  <ScaleButton style={styles.secondaryBtn} onPress={toggleLang}>
+                    <Ionicons name="language" size={20} color={COLORS.primary} />
+                    <Text style={styles.secondaryText}>EN | اردو</Text>
+                  </ScaleButton>
+                </View>
+
+                <ScaleButton style={styles.primaryBtn} onPress={handleLogout} accessibilityLabel="Log out">
+                  <Ionicons name="log-out-outline" size={20} color="#fff" />
+                  <Text style={styles.primaryText}>{isUr ? 'لاگ آؤٹ' : 'Log Out'}</Text>
+                </ScaleButton>
+              </ScrollView>
             )}
           </>
         )}
       </Animated.View>
 
-      {role === 'physio' && (
-        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          {physioTabs.map(item => {
-            const active = tab === item.id;
+      <View style={[styles.floatingTabWrap, { bottom: insets.bottom + 12 }]}>
+        <View style={styles.floatingTabBar}>
+          {tabs.map(item => {
+            const active = activeTabId === item.id;
             return (
               <ScaleButton
                 key={item.id}
                 style={[styles.tabItem, active && styles.tabItemActive]}
-                onPress={() => switchTab(item.id)}
+                onPress={() => onTabPress(item.id)}
+                accessibilityLabel={item.label}
               >
                 <Ionicons
                   name={active ? item.icon : `${item.icon}-outline`}
@@ -236,7 +341,7 @@ function MainApp() {
             );
           })}
         </View>
-      )}
+      </View>
     </View>
   );
 }
@@ -251,32 +356,130 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
+  splashRoot: { flex: 1, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  splashBrand: { fontSize: 32, fontWeight: '800', color: '#fff', marginTop: 8 },
+  splashTagline: { fontSize: 16, color: COLORS.primaryTint },
   heroHeader: {
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 18,
-    paddingBottom: 16,
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
-  brand: { fontFamily: FONTS.extraBold, fontSize: 22, color: '#fff' },
-  subBrand: { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.primaryTint },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brand: { fontFamily: FONTS.extraBold, fontSize: 20, color: '#fff' },
+  subBrand: { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.primaryTint },
   headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  pillBtn: { backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
-  pillText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 13 },
-  bottomBar: {
+  headerActionBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 12,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  headerActionText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 12 },
+  headerLogoutBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 10,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerLogoutText: { fontFamily: FONTS.semiBold, color: '#fff', fontSize: 10, marginTop: 1 },
+  subSwitcher: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginTop: 12,
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+  },
+  subPill: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  subPillActive: { backgroundColor: COLORS.primary },
+  subPillText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.muted },
+  settingsScroll: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
+  settingsCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+    elevation: 2,
+    shadowColor: '#101A3A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  settingsName: { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.text },
+  settingsMeta: { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.muted, marginTop: 2 },
+  settingsTitle: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.text, marginBottom: 12 },
+  primaryBtn: {
+    width: '100%',
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.primary,
+    borderRadius: 28,
+  },
+  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
+  secondaryBtn: {
+    width: '100%',
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    borderRadius: 28,
+  },
+  secondaryText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 16 },
+  floatingTabWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+  },
+  floatingTabBar: {
     flexDirection: 'row',
     justifyContent: 'space-evenly',
     alignItems: 'center',
     backgroundColor: COLORS.card,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.outline,
-    paddingTop: 10,
+    borderRadius: 32,
+    paddingVertical: 8,
     paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+    elevation: 8,
+    shadowColor: '#101A3A',
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
   },
-  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 6, borderRadius: 18 },
+  tabItem: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 6,
+    borderRadius: 24,
+  },
   tabItemActive: { backgroundColor: COLORS.primaryTint },
   tabLabel: { fontFamily: FONTS.semiBold, fontSize: 11, color: COLORS.muted },
 });

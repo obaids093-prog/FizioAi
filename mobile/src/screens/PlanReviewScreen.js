@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Speech from 'expo-speech';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +11,7 @@ import { ExerciseMedia } from '../components/ExerciseIllustration';
 import ScaleButton from '../components/ScaleButton';
 
 export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDeleted, onGoRecord }) {
+  const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
   const [draft, setDraft] = useState(plan);
   const [busy, setBusy] = useState(false);
@@ -159,7 +161,7 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
   const isApproved = draft.status === 'approved';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
       <View style={styles.card}>
         <View style={styles.between}>
           <View style={{ flex: 1 }}>
@@ -274,9 +276,41 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
-  card: { backgroundColor: COLORS.card, borderRadius: 20, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: COLORS.outline },
-  actionsCard: { backgroundColor: COLORS.card, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: COLORS.outline },
-  emptyCard: { margin: 16, backgroundColor: COLORS.card, borderRadius: 24, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: COLORS.outline },
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+    elevation: 2,
+    shadowColor: '#101A3A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  actionsCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 22,
+    padding: 16,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+    elevation: 2,
+    shadowColor: '#101A3A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  emptyCard: {
+    margin: 16,
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    padding: 28,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+  },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   title: { fontFamily: FONTS.extraBold, fontSize: 18, color: COLORS.text },
   badge: { alignSelf: 'flex-start', backgroundColor: COLORS.primaryTint, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, marginTop: 4 },
@@ -288,11 +322,49 @@ const styles = StyleSheet.create({
   warnBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 12, marginTop: 12 },
   warnText: { flex: 1, color: COLORS.errorText, fontFamily: FONTS.semiBold, fontSize: 13 },
   btnRow: { flexDirection: 'row', gap: 10 },
-  softBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.primaryTint, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 24 },
-  softText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 13 },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.primary, borderRadius: 30, paddingVertical: 14 },
-  waBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.whatsapp, borderRadius: 30, paddingVertical: 14 },
-  deleteBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.errorSoft, borderRadius: 30, paddingVertical: 12 },
+  softBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    borderRadius: 24,
+  },
+  softText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 14 },
+  primaryBtn: {
+    width: '100%',
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.primary,
+    borderRadius: 28,
+  },
+  waBtn: {
+    width: '100%',
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.whatsapp,
+    borderRadius: 28,
+  },
+  deleteBtn: {
+    width: '100%',
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.errorSoft,
+    borderRadius: 24,
+  },
   deleteText: { fontFamily: FONTS.bold, color: COLORS.errorText, fontSize: 14 },
-  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 15 },
+  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
 });

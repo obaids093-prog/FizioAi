@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
 import { resetPassword, signIn, signUp } from '../services/supabaseAuth';
+import Logo from '../components/Logo';
 import ScaleButton from '../components/ScaleButton';
 
 export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
@@ -61,12 +62,20 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom + 20, 32) }} showsVerticalScrollIndicator={false}>
-        <View style={[styles.hero, { paddingTop: Math.max(insets.top + 12, 36) }]}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+        <View style={[styles.hero, { paddingTop: insets.top + 12 }]}>
           <View style={styles.heroTop}>
-            <Text style={styles.brand}>FizioAI</Text>
-            <ScaleButton style={styles.langPill} onPress={onToggleLang}>
-              <Text style={styles.langText}>{isUr ? 'English' : 'اردو'}</Text>
+            <View style={styles.brandRow}>
+              <Logo size={40} onDark />
+              <Text style={styles.brand}>FizioAI</Text>
+            </View>
+            <ScaleButton
+              style={styles.langPill}
+              onPress={onToggleLang}
+              accessibilityLabel="Toggle language EN or Urdu"
+            >
+              <Ionicons name="language" size={22} color="#fff" />
+              <Text style={styles.langText}>EN | اردو</Text>
             </ScaleButton>
           </View>
           <Text style={[styles.heroTitle, isUr && styles.urdu]}>
@@ -135,7 +144,12 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
             </>
           )}
 
-          <ScaleButton style={styles.primaryBtn} onPress={handleSubmit} disabled={loading}>
+          <ScaleButton
+            style={styles.primaryBtn}
+            onPress={handleSubmit}
+            disabled={loading}
+            accessibilityLabel={mode === 'signup' ? t(lang, 'signup') : mode === 'reset' ? t(lang, 'resetPassword') : t(lang, 'login')}
+          >
             <Text style={styles.primaryText}>
               {loading
                 ? (isUr ? 'انتظار کریں...' : 'Please wait...')
@@ -150,16 +164,16 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
           <View style={styles.linksRow}>
             {mode === 'login' ? (
               <>
-                <ScaleButton onPress={() => { setErrorMsg(''); setMode('signup'); }}>
-                  <Text style={styles.linkText}>{t(lang, 'signup')}</Text>
+                <ScaleButton style={styles.secondaryBtn} onPress={() => { setErrorMsg(''); setMode('signup'); }}>
+                  <Text style={styles.secondaryText}>{t(lang, 'signup')}</Text>
                 </ScaleButton>
-                <ScaleButton onPress={() => { setErrorMsg(''); setMode('reset'); }}>
+                <ScaleButton style={styles.linkTouch} onPress={() => { setErrorMsg(''); setMode('reset'); }}>
                   <Text style={styles.linkText}>{t(lang, 'resetPassword')}</Text>
                 </ScaleButton>
               </>
             ) : (
-              <ScaleButton onPress={() => { setErrorMsg(''); setMode('login'); }}>
-                <Text style={styles.linkText}>{t(lang, 'login')}</Text>
+              <ScaleButton style={styles.secondaryBtn} onPress={() => { setErrorMsg(''); setMode('login'); }}>
+                <Text style={styles.secondaryText}>{t(lang, 'login')}</Text>
               </ScaleButton>
             )}
           </View>
@@ -171,24 +185,83 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
-  hero: { backgroundColor: COLORS.primary, paddingHorizontal: 20, paddingBottom: 34, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  hero: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 20,
+    paddingBottom: 38,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+  },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brand: { fontFamily: FONTS.extraBold, fontSize: 22, color: '#fff' },
-  langPill: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 },
+  langPill: {
+    minWidth: 44,
+    minHeight: 44,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
   langText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 13 },
   heroTitle: { fontFamily: FONTS.extraBold, fontSize: 26, color: '#fff' },
   heroSub: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.primaryTint, marginTop: 4 },
-  card: { backgroundColor: COLORS.card, marginHorizontal: 16, marginTop: -18, borderRadius: 24, padding: 20, borderWidth: 1, borderColor: COLORS.outline },
+  card: {
+    backgroundColor: COLORS.card,
+    marginHorizontal: 16,
+    marginTop: -20,
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+    elevation: 3,
+    shadowColor: '#101A3A',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+  },
   label: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.muted, marginTop: 12, marginBottom: 6 },
-  input: { backgroundColor: COLORS.surfaceLow, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: FONTS.regular, color: COLORS.text, borderWidth: 1, borderColor: COLORS.outline },
+  input: {
+    backgroundColor: COLORS.surfaceLow,
+    borderRadius: 14,
+    padding: 14,
+    fontSize: 15,
+    fontFamily: FONTS.regular,
+    color: COLORS.text,
+    borderWidth: 1,
+    borderColor: COLORS.outline,
+  },
   roleRow: { flexDirection: 'row', gap: 10 },
-  roleCard: { flex: 1, padding: 14, borderRadius: 16, backgroundColor: COLORS.primaryTint, alignItems: 'center', gap: 6 },
+  roleCard: { flex: 1, minHeight: 56, padding: 14, borderRadius: 16, backgroundColor: COLORS.primaryTint, alignItems: 'center', justifyContent: 'center', gap: 6 },
   roleCardActive: { backgroundColor: COLORS.primary },
   roleLabel: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primary },
-  primaryBtn: { backgroundColor: COLORS.primary, borderRadius: 30, paddingVertical: 15, alignItems: 'center', marginTop: 18 },
+  primaryBtn: {
+    width: '100%',
+    height: 56,
+    backgroundColor: COLORS.primary,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
   primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
-  linksRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
-  linkText: { fontFamily: FONTS.semiBold, color: COLORS.primary, fontSize: 13 },
+  linksRow: { marginTop: 14, gap: 10 },
+  secondaryBtn: {
+    width: '100%',
+    height: 56,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 16 },
+  linkTouch: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  linkText: { fontFamily: FONTS.semiBold, color: COLORS.primary, fontSize: 14 },
   errBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 14 },
   errText: { flex: 1, color: COLORS.errorText, fontFamily: FONTS.semiBold, fontSize: 13 },
   urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },
