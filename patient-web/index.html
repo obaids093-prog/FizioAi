@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FizioAI — Patient Home Care Plan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #1E3FAE;
+      --primary-container: #3256C7;
+      --primary-tint: #DCE6FA;
+      --bg: #EAF0FB;
+      --card: #FFFFFF;
+      --text: #101A3A;
+      --muted: #4D5B80;
+      --outline: #C9D6F0;
+      --error: #E5484D;
+      --error-bg: #FEECEF;
+      --error-text: #8B1A1E;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Sora', 'Noto Nastaliq Urdu', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 40px;
+    }
+    .urdu { font-family: 'Noto Nastaliq Urdu', 'Sora', sans-serif; line-height: 2.1; }
+    .hero {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-container) 100%);
+      color: #fff;
+      padding: 20px 18px 28px;
+      border-bottom-left-radius: 24px;
+      border-bottom-right-radius: 24px;
+      box-shadow: 0 8px 24px rgba(30, 63, 174, 0.22);
+    }
+    .hero-inner { max-width: 680px; margin: 0 auto; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+    .lang-btn {
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 999px;
+      padding: 8px 16px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .container { max-width: 680px; margin: -14px auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--card);
+      border-radius: 20px;
+      padding: 18px;
+      border: 1px solid var(--outline);
+      box-shadow: 0 4px 14px rgba(16, 26, 58, 0.05);
+    }
+    .warn-card {
+      background: var(--error-bg);
+      border: 1px solid rgba(229, 72, 77, 0.35);
+      color: var(--error-text);
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .btn-primary {
+      width: 100%;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 14px 20px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-soft {
+      background: var(--primary-tint);
+      color: var(--text);
+      border: none;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-done {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ex-meta { color: var(--primary); font-weight: 700; font-size: 13px; margin: 4px 0 8px; }
+    .ex-pain { background: var(--error-bg); color: var(--error-text); padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; margin-top: 10px; }
+    .sched-row { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--outline); font-size: 14px; }
+    .sched-row:last-child { border-bottom: none; }
+    .skeleton { background: linear-gradient(90deg, #DCE6FA 25%, #EAF0FB 50%, #DCE6FA 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; border-radius: 16px; height: 96px; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="top-bar">
+        <div class="brand">FizioAI</div>
+        <button id="langToggle" class="lang-btn" type="button">English</button>
+      </div>
+      <h1 id="heroTitle" style="font-size:24px;font-weight:800;">آپ کا ورزش پلان</h1>
+      <p id="heroSub" style="opacity:0.9;font-size:14px;margin-top:4px;"></p>
+    </div>
+  </header>
+
+  <main class="container" id="appRoot">
+    <div class="card skeleton"></div>
+    <div class="card skeleton"></div>
+  </main>
+
+  <script>
+    // Configure your deployed Flask backend URL here before deploying to Vercel:
+    const API_BASE = window.FIZIOAI_API_BASE || localStorage.getItem('fizioai_api_base') || 'http://localhost:5000/api/v1';
+
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('token') || '';
+    const apiOverride = params.get('api');
+    if (apiOverride && apiOverride.startsWith('https://')) {
+      localStorage.setItem('fizioai_api_base', apiOverride.replace(/\/$/, ''));
+    }
+
+    let lang = localStorage.getItem('fizioai_web_lang') || 'ur';
+    let currentPlan = null;
+    let completedSet = new Set();
+
+    function applyDir() {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
+      document.getElementById('langToggle').textContent = lang === 'ur' ? 'English' : 'اردو';
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = String(str || '');
+      return div.innerHTML;
+    }
+
+    function speak(text) {
+      if (!('speechSynthesis' in window) || !text) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === 'ur' ? 'ur-PK' : 'en-US';
+      u.rate = 0.9;
+      window.speechSynthesis.speak(u);
+    }
+
+    async function toggleComplete(exId) {
+      if (!currentPlan || !token) return;
+      const willComplete = !completedSet.has(exId);
+      try {
+        const res = await fetch(`${API_BASE}/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            plan_id: currentPlan.id,
+            plan_exercise_id: exId,
+            pain_level: 'none',
+            share_token: token,
+            completed: willComplete,
+          }),
+        });
+        if (!res.ok) throw new Error('Could not save completion.');
+        if (willComplete) completedSet.add(exId);
+        else completedSet.delete(exId);
+        renderPlan();
+      } catch (e) {
+        alert(lang === 'ur' ? 'انٹرنیٹ چیک کریں، محفوظ نہیں ہو سکا۔' : e.message);
+      }
+    }
+
+    function renderError(msgUr, msgEn, canRetry = true) {
+      const root = document.getElementById('appRoot');
+      root.innerHTML = `
+        <div class="card">
+          <div class="warn-card">${escapeHtml(lang === 'ur' ? msgUr : msgEn)}</div>
+          ${canRetry ? `<button class="btn-primary" style="margin-top:14px" onclick="loadPlan()">${lang === 'ur' ? 'دوبارہ کوشش کریں' : 'Retry'}</button>` : ''}
+        </div>`;
+    }
+
+    function renderPlan() {
+      if (!currentPlan) return;
+      const isUr = lang === 'ur';
+      document.getElementById('heroTitle').textContent = isUr
+        ? `السلام علیکم، ${currentPlan.patient_name}`
+        : `Hello, ${currentPlan.patient_name}`;
+      document.getElementById('heroSub').textContent = isUr
+        ? 'آپ کے فزیوتھراپسٹ کا تصدیق شدہ گھر کا پلان'
+        : 'Physiotherapist-approved home exercise plan';
+
+      const mainText = isUr ? currentPlan.urdu_simple : currentPlan.english_simple;
+      const warnText = isUr ? currentPlan.precautions_urdu : currentPlan.precautions_english;
+
+      const exercisesHtml = (currentPlan.exercises || []).map(ex => {
+        const done = completedSet.has(ex.id);
+        const title = isUr ? ex.title_ur : ex.title;
+        const steps = isUr ? ex.steps_ur : ex.steps_en;
+        const pWarn = isUr ? ex.pain_warning_ur : ex.pain_warning_en;
+        return `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+              <div>
+                <h3 class="${isUr ? 'urdu' : ''}" style="font-size:18px;font-weight:700;">${escapeHtml(title)}</h3>
+                <div class="ex-meta">${ex.sets} ${isUr ? 'سیٹ' : 'sets'} × ${ex.reps} ${isUr ? 'بار' : 'reps'} · ${ex.hold_seconds}s ${isUr ? 'روکیں' : 'hold'}</div>
+              </div>
+              <button class="${done ? 'btn-done' : 'btn-soft'}" onclick="toggleComplete('${escapeHtml(ex.id)}')">
+                ${done ? (isUr ? '✓ مکمل' : '✓ Done') : (isUr ? 'مکمل کریں' : 'Mark Done')}
+              </button>
+            </div>
+            <p class="${isUr ? 'urdu' : ''}" style="font-size:15px;margin-top:6px;">${escapeHtml(steps)}</p>
+            <div class="ex-pain ${isUr ? 'urdu' : ''}">⚠️ ${escapeHtml(pWarn)}</div>
+          </div>`;
+      }).join('');
+
+      const schedHtml = (currentPlan.schedule || []).map(row => `
+        <div class="sched-row">
+          <strong>${escapeHtml(row.label || row.day)}</strong>
+          <span>${escapeHtml(row.exercises)}</span>
+          <span style="color:var(--primary);font-weight:700;">${escapeHtml(row.duration)}</span>
+        </div>`).join('');
+
+      document.getElementById('appRoot').innerHTML = `
+        <div class="warn-card ${isUr ? 'urdu' : ''}">
+          ⚠️ ${escapeHtml(warnText)}
+          <div style="margin-top:6px;font-size:12px;opacity:0.9;">
+            ${isUr ? 'یہ طبی تشخیص نہیں ہے۔ اگر درد بڑھے تو فوراً ورزش روک دیں۔' : 'Not a medical diagnosis. Stop immediately if pain increases.'}
+          </div>
+        </div>
+        <div class="card">
+          <button class="btn-primary" id="listenBtn">🔊 ${isUr ? 'پڑھنے کے بجائے سنیں' : 'Listen Instead of Reading'}</button>
+          <p class="${isUr ? 'urdu' : ''}" style="margin-top:14px;font-size:16px;">${escapeHtml(mainText)}</p>
+        </div>
+        ${exercisesHtml}
+        ${schedHtml ? `<div class="card"><h3 style="margin-bottom:8px;">📅 ${isUr ? 'روزانہ کا شیڈول' : 'Daily Schedule'}</h3>${schedHtml}</div>` : ''}
+      `;
+
+      document.getElementById('listenBtn').addEventListener('click', () => speak(mainText));
+    }
+
+    async function loadPlan() {
+      if (!token) {
+        renderError('لنک نامکمل ہے۔ براہ کرم اپنے فزیوتھراپسٹ سے درست واٹس ایپ لنک مانگیں۔', 'Missing plan link. Ask your physiotherapist for your WhatsApp link.', false);
+        return;
+      }
+      const cacheKey = `fizioai_plan_cache_${token}`;
+      try {
+        const res = await fetch(`${API_BASE}/share/${encodeURIComponent(token)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load plan.');
+        currentPlan = data.plan;
+        completedSet = new Set((currentPlan.today_completions || []).map(c => c.plan_exercise_id));
+        localStorage.setItem(cacheKey, JSON.stringify(currentPlan));
+        renderPlan();
+      } catch (err) {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          currentPlan = JSON.parse(cached);
+          renderPlan();
+        } else {
+          renderError('پلان لوڈ نہیں ہو سکا۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔', err.message || 'Failed to load plan.');
+        }
+      }
+    }
+
+    document.getElementById('langToggle').addEventListener('click', () => {
+      lang = lang === 'ur' ? 'en' : 'ur';
+      localStorage.setItem('fizioai_web_lang', lang);
+      applyDir();
+      if (currentPlan) renderPlan();
+    });
+
+    applyDir();
+    loadPlan();
+  </script>
+</body>
+</html>

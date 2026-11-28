@@ -1,0 +1,560 @@
+from datetime import date, datetime, timedelta, timezone
+from flask import Blueprint, g, jsonify, request
+from pydantic import ValidationError
+from app.config import Config
+from app.middleware.auth import limiter, require_auth
+from app.schemas.plan_schemas import (
+    CompletionRequest,
+    GeneratePlanRequest,
+    UpdatePlanRequest,
+)
+from app.services.db import DatabaseError, db
+from app.services.gemini_service import AIServiceError, generate_rehab_plan, transcribe_audio
+from app.services.share_service import compute_expiry, generate_share_token, is_share_link_active
+
+api_v1 = Blueprint("api_v1", __name__, url_prefix="/api/v1")
+
+ALLOWED_AUDIO_MIMES = {
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/webm",
+    "audio/ogg",
+    "audio/3gpp",
+    "audio/aac",
+}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _calculate_streak(dates_set: set[str]) -> int:
+    if not dates_set:
+        return 0
+    today = date.today()
+    streak = 0
+    cursor = today if today.isoformat() in dates_set else today - timedelta(days=1)
+    while cursor.isoformat() in dates_set:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return streak
+
+
+@api_v1.get("/health")
+def health():
+    return jsonify({
+        "status": "ok",
+        "version": "1.0.0",
+        "edge_tts": Config.ENABLE_EDGE_TTS,
+    })
+
+
+@api_v1.post("/transcribe")
+@require_auth(roles=["physio"])
+@limiter.limit("20 per hour")
+def transcribe():
+    if "audio" not in request.files:
+        return jsonify({"error": "Audio file is required."}), 400
+
+    file = request.files["audio"]
+    mime_type = (file.mimetype or "").split(";")[0].strip().lower()
+    if mime_type not in ALLOWED_AUDIO_MIMES:
+        return jsonify({"error": "Unsupported audio format."}), 400
+
+    duration_raw = request.form.get("duration_seconds")
+    if duration_raw is not None:
+        try:
+            dur = float(duration_raw)
+            if dur <= 0 or dur > Config.MAX_AUDIO_SECONDS:
+                return jsonify({"error": "Audio must be 2 minutes or shorter."}), 400
+        except ValueError:
+            return jsonify({"error": "Invalid audio duration."}), 400
+
+    audio_bytes = file.read(Config.MAX_AUDIO_BYTES + 1)
+    if not audio_bytes:
+        return jsonify({"error": "Audio file is empty."}), 400
+    if len(audio_bytes) > Config.MAX_AUDIO_BYTES:
+        return jsonify({"error": "Audio file exceeds 5 MB limit."}), 413
+
+    try:
+        transcript = transcribe_audio(audio_bytes, mime_type)
+        return jsonify({"transcript": transcript})
+    except AIServiceError as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@api_v1.post("/plans/generate")
+@require_auth(roles=["physio"])
+@limiter.limit("30 per hour")
+def generate_plan():
+    body = request.get_json(silent=True) or {}
+    try:
+        req = GeneratePlanRequest.model_validate(body)
+    except ValidationError as exc:
+        return jsonify({"error": "Invalid input.", "details": exc.errors(include_url=False)}), 400
+
+    try:
+        ai_plan = generate_rehab_plan(req.patient_name, req.body_area, req.instructions)
+    except AIServiceError as exc:
+        return jsonify({"error": str(exc)}), 502
+
+    try:
+        # Ensure physio profile exists
+        profiles = db.select("profiles", {"id": f"eq.{g.user_id}", "select": "id,role"})
+        if not profiles:
+            db.insert("profiles", {"id": g.user_id, "role": "physio", "full_name": ""})
+
+        patient_id = req.patient_id
+        if patient_id:
+            existing_patients = db.select(
+                "patients",
+                {"id": f"eq.{patient_id}", "physio_id": f"eq.{g.user_id}", "select": "*"},
+            )
+            if not existing_patients:
+                return jsonify({"error": "Patient not found."}), 404
+        else:
+            inserted_patient = db.insert(
+                "patients",
+                {
+                    "physio_id": g.user_id,
+                    "full_name": req.patient_name,
+                    "body_area": req.body_area,
+                },
+            )
+            patient_id = inserted_patient[0]["id"]
+
+        plan_rows = db.insert(
+            "plans",
+            {
+                "physio_id": g.user_id,
+                "patient_id": patient_id,
+                "body_area": req.body_area,
+                "original_instructions": req.instructions,
+                "urdu_simple": ai_plan.urdu_simple,
+                "english_simple": ai_plan.english_simple,
+                "precautions_urdu": ai_plan.precautions_urdu,
+                "precautions_english": ai_plan.precautions_english,
+                "schedule": [s.model_dump() for s in ai_plan.schedule],
+                "status": "draft",
+            },
+        )
+        plan = plan_rows[0]
+
+        ex_payload = [
+            {
+                "plan_id": plan["id"],
+                "sort_order": idx,
+                "title": ex.title,
+                "title_ur": ex.title_ur,
+                "steps_en": ex.steps_en,
+                "steps_ur": ex.steps_ur,
+                "sets": ex.sets,
+                "reps": ex.reps,
+                "hold_seconds": ex.hold_seconds,
+                "time_of_day": ex.time_of_day,
+                "pain_warning_en": ex.pain_warning_en,
+                "pain_warning_ur": ex.pain_warning_ur,
+                "image_url": ex.image_url,
+                "exercise_slug": ex.exercise_slug,
+            }
+            for idx, ex in enumerate(ai_plan.exercises)
+        ]
+        exercises = db.insert("plan_exercises", ex_payload)
+        plan["exercises"] = exercises
+        plan["patient_name"] = req.patient_name
+        return jsonify({"plan": plan}), 201
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.get("/plans/<plan_id>")
+@require_auth(roles=["physio"])
+def get_plan(plan_id: str):
+    try:
+        plans = db.select("plans", {"id": f"eq.{plan_id}", "physio_id": f"eq.{g.user_id}", "select": "*"})
+        if not plans:
+            return jsonify({"error": "Plan not found."}), 404
+        plan = plans[0]
+        exercises = db.select("plan_exercises", {"plan_id": f"eq.{plan_id}", "order": "sort_order.asc"})
+        patients = db.select("patients", {"id": f"eq.{plan['patient_id']}", "select": "full_name,body_area"})
+        plan["exercises"] = exercises
+        plan["patient_name"] = patients[0]["full_name"] if patients else ""
+        return jsonify({"plan": plan})
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.put("/plans/<plan_id>")
+@require_auth(roles=["physio"])
+def update_plan(plan_id: str):
+    body = request.get_json(silent=True) or {}
+    try:
+        req = UpdatePlanRequest.model_validate(body)
+    except ValidationError as exc:
+        return jsonify({"error": "Invalid plan data.", "details": exc.errors(include_url=False)}), 400
+
+    try:
+        plans = db.select("plans", {"id": f"eq.{plan_id}", "physio_id": f"eq.{g.user_id}", "select": "id"})
+        if not plans:
+            return jsonify({"error": "Plan not found."}), 404
+
+        updated_rows = db.update(
+            "plans",
+            {"id": f"eq.{plan_id}", "physio_id": f"eq.{g.user_id}"},
+            {
+                "urdu_simple": req.urdu_simple,
+                "english_simple": req.english_simple,
+                "precautions_urdu": req.precautions_urdu,
+                "precautions_english": req.precautions_english,
+                "schedule": [s.model_dump() for s in req.schedule],
+                "updated_at": _now_iso(),
+            },
+        )
+        db.delete("plan_exercises", {"plan_id": f"eq.{plan_id}"})
+        ex_payload = [
+            {
+                "plan_id": plan_id,
+                "sort_order": idx,
+                "title": ex.title,
+                "title_ur": ex.title_ur,
+                "steps_en": ex.steps_en,
+                "steps_ur": ex.steps_ur,
+                "sets": ex.sets,
+                "reps": ex.reps,
+                "hold_seconds": ex.hold_seconds,
+                "time_of_day": ex.time_of_day,
+                "pain_warning_en": ex.pain_warning_en,
+                "pain_warning_ur": ex.pain_warning_ur,
+                "image_url": ex.image_url,
+                "exercise_slug": ex.exercise_slug,
+            }
+            for idx, ex in enumerate(req.exercises)
+        ]
+        exercises = db.insert("plan_exercises", ex_payload)
+        plan = updated_rows[0]
+        plan["exercises"] = exercises
+        return jsonify({"plan": plan})
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.delete("/plans/<plan_id>")
+@require_auth(roles=["physio"])
+def delete_plan(plan_id: str):
+    try:
+        deleted = db.delete("plans", {"id": f"eq.{plan_id}", "physio_id": f"eq.{g.user_id}"})
+        if not deleted:
+            return jsonify({"error": "Plan not found."}), 404
+        return jsonify({"deleted": True, "id": plan_id})
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.post("/plans/<plan_id>/approve")
+@require_auth(roles=["physio"])
+def approve_plan(plan_id: str):
+    try:
+        plans = db.select("plans", {"id": f"eq.{plan_id}", "physio_id": f"eq.{g.user_id}", "select": "id"})
+        if not plans:
+            return jsonify({"error": "Plan not found."}), 404
+        updated = db.update(
+            "plans",
+            {"id": f"eq.{plan_id}", "physio_id": f"eq.{g.user_id}"},
+            {"status": "approved", "approved_at": _now_iso(), "updated_at": _now_iso()},
+        )
+        return jsonify({"plan": updated[0]})
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.post("/plans/<plan_id>/share")
+@require_auth(roles=["physio"])
+def share_plan(plan_id: str):
+    body = request.get_json(silent=True) or {}
+    ttl_days = body.get("expires_in_days")
+    if ttl_days is not None:
+        try:
+            ttl_days = int(ttl_days)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid expiration days."}), 400
+
+    try:
+        plans = db.select("plans", {"id": f"eq.{plan_id}", "physio_id": f"eq.{g.user_id}", "select": "id,status"})
+        if not plans:
+            return jsonify({"error": "Plan not found."}), 404
+        if plans[0].get("status") != "approved":
+            return jsonify({"error": "Plan must be approved by the physiotherapist before sharing."}), 400
+
+        token = generate_share_token()
+        expires_at = compute_expiry(ttl_days)
+        rows = db.insert(
+            "share_links",
+            {
+                "plan_id": plan_id,
+                "physio_id": g.user_id,
+                "token": token,
+                "expires_at": expires_at,
+            },
+        )
+        link = rows[0]
+        share_url = f"{Config.PATIENT_WEB_BASE_URL}/?token={token}"
+        return jsonify({"token": link["token"], "url": share_url, "expires_at": link["expires_at"]}), 201
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.delete("/share/<token>")
+@require_auth(roles=["physio"])
+def revoke_share(token: str):
+    try:
+        updated = db.update(
+            "share_links",
+            {"token": f"eq.{token}", "physio_id": f"eq.{g.user_id}"},
+            {"revoked_at": _now_iso()},
+        )
+        if not updated:
+            return jsonify({"error": "Share link not found."}), 404
+        return jsonify({"revoked": True, "token": token})
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.get("/share/<token>")
+@limiter.limit("60 per minute")
+def get_shared_plan(token: str):
+    if not token or len(token) < 20:
+        return jsonify({"error": "Invalid share link."}), 400
+    try:
+        links = db.select("share_links", {"token": f"eq.{token}", "select": "*"})
+        if not links:
+            return jsonify({"error": "Share link not found."}), 404
+        link = links[0]
+
+        plans = db.select("plans", {"id": f"eq.{link['plan_id']}", "select": "*"})
+        if not plans:
+            return jsonify({"error": "Plan not found."}), 404
+        plan = plans[0]
+
+        ok, reason = is_share_link_active(link, plan)
+        if not ok:
+            return jsonify({"error": reason}), 403
+
+        exercises = db.select("plan_exercises", {"plan_id": f"eq.{plan['id']}", "order": "sort_order.asc"})
+        patients = db.select("patients", {"id": f"eq.{plan['patient_id']}", "select": "full_name,body_area"})
+        today_str = date.today().isoformat()
+        completions = db.select(
+            "completions",
+            {"plan_id": f"eq.{plan['id']}", "completed_date": f"eq.{today_str}", "select": "plan_exercise_id,pain_level"},
+        )
+
+        return jsonify({
+            "plan": {
+                "id": plan["id"],
+                "patient_name": patients[0]["full_name"] if patients else "Patient",
+                "body_area": plan["body_area"],
+                "urdu_simple": plan["urdu_simple"],
+                "english_simple": plan["english_simple"],
+                "precautions_urdu": plan["precautions_urdu"],
+                "precautions_english": plan["precautions_english"],
+                "schedule": plan["schedule"],
+                "approved_at": plan["approved_at"],
+                "exercises": exercises,
+                "today_completions": completions,
+                "disclaimer": "This is home exercise guidance, not a medical diagnosis. Stop immediately if pain increases.",
+            }
+        })
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.post("/completions")
+@limiter.limit("60 per minute")
+def record_completion():
+    body = request.get_json(silent=True) or {}
+    try:
+        req = CompletionRequest.model_validate(body)
+    except ValidationError as exc:
+        return jsonify({"error": "Invalid completion payload.", "details": exc.errors(include_url=False)}), 400
+
+    today_str = date.today().isoformat()
+
+    try:
+        # Authorize via share_token OR authenticated user
+        if req.share_token:
+            links = db.select("share_links", {"token": f"eq.{req.share_token}", "select": "*"})
+            if not links:
+                return jsonify({"error": "Invalid share link."}), 403
+            plans = db.select("plans", {"id": f"eq.{req.plan_id}", "select": "*"})
+            if not plans or plans[0]["id"] != links[0]["plan_id"]:
+                return jsonify({"error": "Plan does not match share link."}), 403
+            ok, reason = is_share_link_active(links[0], plans[0])
+            if not ok:
+                return jsonify({"error": reason}), 403
+            patient_id = plans[0]["patient_id"]
+        else:
+            auth_header = request.headers.get("Authorization", "")
+            if not auth_header.startswith("Bearer "):
+                return jsonify({"error": "Authentication or valid share token required."}), 401
+            from app.middleware.auth import decode_supabase_jwt
+            try:
+                claims = decode_supabase_jwt(auth_header.split(" ", 1)[1].strip())
+                uid = claims["sub"]
+            except Exception:
+                return jsonify({"error": "Invalid session."}), 401
+
+            plans = db.select("plans", {"id": f"eq.{req.plan_id}", "select": "id,patient_id,status"})
+            if not plans or plans[0]["status"] != "approved":
+                return jsonify({"error": "Approved plan not found."}), 404
+            patient_id = plans[0]["patient_id"]
+            patients = db.select("patients", {"id": f"eq.{patient_id}", "user_id": f"eq.{uid}", "select": "id"})
+            if not patients:
+                return jsonify({"error": "You are not assigned to this plan."}), 403
+
+        if not req.completed:
+            db.delete(
+                "completions",
+                {"plan_exercise_id": f"eq.{req.plan_exercise_id}", "completed_date": f"eq.{today_str}"},
+            )
+            return jsonify({"completed": False, "plan_exercise_id": req.plan_exercise_id})
+
+        row = db.upsert(
+            "completions",
+            {
+                "plan_id": req.plan_id,
+                "plan_exercise_id": req.plan_exercise_id,
+                "patient_id": patient_id,
+                "completed_date": today_str,
+                "pain_level": req.pain_level,
+            },
+            on_conflict="plan_exercise_id,completed_date",
+        )
+        return jsonify({"completed": True, "completion": row[0] if row else {}})
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.get("/progress")
+@require_auth()
+def get_progress():
+    try:
+        role = g.user_role
+        today_str = date.today().isoformat()
+
+        if role == "physio":
+            patients = db.select("patients", {"physio_id": f"eq.{g.user_id}", "order": "created_at.desc"})
+            plans = db.select("plans", {"physio_id": f"eq.{g.user_id}", "order": "created_at.desc"})
+            links = db.select("share_links", {"physio_id": f"eq.{g.user_id}", "order": "created_at.desc"})
+
+            plan_ids = [p["id"] for p in plans]
+            all_exercises = db.select("plan_exercises", {"plan_id": f"in.({','.join(plan_ids)})"}) if plan_ids else []
+            today_completions = (
+                db.select("completions", {"plan_id": f"in.({','.join(plan_ids)})", "completed_date": f"eq.{today_str}"})
+                if plan_ids
+                else []
+            )
+
+            patient_cards = []
+            for pt in patients:
+                pt_plans = [p for p in plans if p["patient_id"] == pt["id"]]
+                latest_plan = pt_plans[0] if pt_plans else None
+                pct = 0
+                active_link = None
+                if latest_plan:
+                    ex_count = len([e for e in all_exercises if e["plan_id"] == latest_plan["id"]])
+                    done_count = len([c for c in today_completions if c["plan_id"] == latest_plan["id"]])
+                    pct = round((done_count / ex_count) * 100) if ex_count > 0 else 0
+                    pt_links = [
+                        l for l in links
+                        if l["plan_id"] == latest_plan["id"] and not l.get("revoked_at")
+                    ]
+                    if pt_links:
+                        active_link = pt_links[0]
+                patient_cards.append({
+                    "id": pt["id"],
+                    "full_name": pt["full_name"],
+                    "body_area": pt["body_area"],
+                    "latest_plan_id": latest_plan["id"] if latest_plan else None,
+                    "latest_plan_status": latest_plan["status"] if latest_plan else None,
+                    "today_progress_pct": pct,
+                    "active_share_token": active_link["token"] if active_link else None,
+                    "share_url": f"{Config.PATIENT_WEB_BASE_URL}/?token={active_link['token']}" if active_link else None,
+                })
+
+            sharp_alerts = len([c for c in today_completions if c.get("pain_level") == "sharp"])
+            return jsonify({
+                "role": "physio",
+                "total_patients": len(patients),
+                "total_plans": len(plans),
+                "sharp_pain_alerts": sharp_alerts,
+                "patients": patient_cards,
+            })
+
+        # Patient role
+        patients = db.select("patients", {"user_id": f"eq.{g.user_id}", "select": "*"})
+        if not patients:
+            return jsonify({
+                "role": "patient",
+                "plan": None,
+                "today_completed_ids": [],
+                "streak": 0,
+                "weekly": [],
+            })
+
+        pt_ids = [p["id"] for p in patients]
+        plans = db.select(
+            "plans",
+            {"patient_id": f"in.({','.join(pt_ids)})", "status": "eq.approved", "order": "approved_at.desc", "limit": "1"},
+        )
+        if not plans:
+            return jsonify({
+                "role": "patient",
+                "plan": None,
+                "today_completed_ids": [],
+                "streak": 0,
+                "weekly": [],
+            })
+
+        plan = plans[0]
+        exercises = db.select("plan_exercises", {"plan_id": f"eq.{plan['id']}", "order": "sort_order.asc"})
+        plan["exercises"] = exercises
+        plan["patient_name"] = patients[0]["full_name"]
+
+        since = (date.today() - timedelta(days=30)).isoformat()
+        completions = db.select(
+            "completions",
+            {"plan_id": f"eq.{plan['id']}", "completed_date": f"gte.{since}", "select": "plan_exercise_id,completed_date,pain_level"},
+        )
+        today_ids = [c["plan_exercise_id"] for c in completions if c["completed_date"] == today_str]
+        dates_set = {c["completed_date"] for c in completions}
+        streak = _calculate_streak(dates_set)
+
+        weekly = []
+        for offset in range(6, -1, -1):
+            d = date.today() - timedelta(days=offset)
+            d_str = d.isoformat()
+            cnt = len([c for c in completions if c["completed_date"] == d_str])
+            weekly.append({"date": d_str, "label": d.strftime("%a"), "count": cnt, "total": len(exercises)})
+
+        return jsonify({
+            "role": "patient",
+            "plan": plan,
+            "today_completed_ids": today_ids,
+            "streak": streak,
+            "weekly": weekly,
+        })
+    except DatabaseError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@api_v1.post("/tts")
+@require_auth()
+@limiter.limit("30 per hour")
+def tts_endpoint():
+    if not Config.ENABLE_EDGE_TTS:
+        return jsonify({"error": "Server TTS is disabled. Use device speech."}), 501
+    return jsonify({"error": "Edge TTS requires optional edge-tts package."}), 501
