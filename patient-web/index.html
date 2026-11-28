@@ -131,7 +131,7 @@
 
   <script>
     // Configure your deployed Flask backend URL here before deploying to Vercel:
-    const API_BASE = window.FIZIOAI_API_BASE || localStorage.getItem('fizioai_api_base') || 'http://localhost:5000/api/v1';
+    const API_BASE = window.FIZIOAI_API_BASE || localStorage.getItem('fizioai_api_base') || 'https://fizioai-ss7x.onrender.com/api/v1';
 
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token') || '';
