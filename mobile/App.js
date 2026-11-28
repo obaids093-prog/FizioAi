@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SplashScreen from 'expo-splash-screen';
@@ -8,12 +8,15 @@ import { NotoNastaliqUrdu_400Regular, NotoNastaliqUrdu_700Bold } from '@expo-goo
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from './src/theme';
 import { getSession, signOut } from './src/services/supabaseAuth';
-import { fetchProgress, getCachedProgress, getPlan } from './src/services/api';
+import { fetchProgress, getCachedProgress, getPlan, wakeServer } from './src/services/api';
+import { getSavedReminderTime, scheduleDailyReminder } from './src/services/notifications';
 import Logo from './src/components/Logo';
 import ScaleButton from './src/components/ScaleButton';
+import SplashView from './src/components/SplashView';
 import OnboardingView from './src/components/OnboardingView';
 import AuthScreen from './src/screens/AuthScreen';
 import PhysioHomeScreen from './src/screens/PhysioHomeScreen';
+import PatientsListScreen from './src/screens/PatientsListScreen';
 import RecordScreen from './src/screens/RecordScreen';
 import PlanReviewScreen from './src/screens/PlanReviewScreen';
 import PatientHomeScreen from './src/screens/PatientHomeScreen';
@@ -22,6 +25,12 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const LANG_KEY = 'fizioai_lang';
 const ONBOARD_KEY = 'fizioai_onboarded_v2';
+const REMINDER_PRESETS = [
+  { label: '08:00 AM', hour: 8, minute: 0 },
+  { label: '12:00 PM', hour: 12, minute: 0 },
+  { label: '06:00 PM', hour: 18, minute: 0 },
+  { label: '09:00 PM', hour: 21, minute: 0 },
+];
 
 function MainApp() {
   const insets = useSafeAreaInsets();
@@ -35,22 +44,29 @@ function MainApp() {
   });
 
   const [ready, setReady] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [session, setSession] = useState(null);
   const [lang, setLang] = useState('en');
 
   const [physioTab, setPhysioTab] = useState('home'); // 'home' | 'patients' | 'settings'
-  const [patientSubView, setPatientSubView] = useState('record'); // 'record' | 'review'
+  const [patientSubView, setPatientSubView] = useState('list'); // 'list' | 'record' | 'review'
   const [patientTab, setPatientTab] = useState('today'); // 'today' | 'progress' | 'profile'
 
   const [progressData, setProgressData] = useState(null);
   const [progressLoading, setProgressLoading] = useState(false);
+  const [wakingUp, setWakingUp] = useState(false);
   const [progressError, setProgressError] = useState('');
   const [activePlan, setActivePlan] = useState(null);
+  const [reminder, setReminder] = useState(null);
 
   const tabFade = useRef(new Animated.Value(1)).current;
+  const wakeTimerRef = useRef(null);
 
   useEffect(() => {
+    wakeServer();
+    getSavedReminderTime().then(setReminder).catch(() => {});
+    const minSplashTimer = setTimeout(() => setSplashDone(true), 1800);
     (async () => {
       try {
         const savedLang = await AsyncStorage.getItem(LANG_KEY);
@@ -64,6 +80,10 @@ function MainApp() {
         SplashScreen.hideAsync().catch(() => {});
       }
     })();
+    return () => {
+      clearTimeout(minSplashTimer);
+      clearTimeout(wakeTimerRef.current);
+    };
   }, []);
 
   const role = session?.user?.user_metadata?.role || progressData?.role || 'physio';
@@ -71,7 +91,10 @@ function MainApp() {
   const loadData = async () => {
     if (!session) return;
     setProgressLoading(true);
+    setWakingUp(false);
     setProgressError('');
+    clearTimeout(wakeTimerRef.current);
+    wakeTimerRef.current = setTimeout(() => setWakingUp(true), 8000);
     try {
       const data = await fetchProgress();
       setProgressData(data);
@@ -83,6 +106,8 @@ function MainApp() {
         setProgressError(err.message || 'Could not reach server.');
       }
     } finally {
+      clearTimeout(wakeTimerRef.current);
+      setWakingUp(false);
       setProgressLoading(false);
     }
   };
@@ -137,15 +162,8 @@ function MainApp() {
     }
   };
 
-  if (!ready || !fontsLoaded) {
-    return (
-      <View style={styles.splashRoot}>
-        <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
-        <Logo size={96} onDark />
-        <Text style={styles.splashBrand}>FizioAI</Text>
-        <Text style={styles.splashTagline}>آپ کی آواز، مریض کی شفا</Text>
-      </View>
-    );
+  if (!ready || !fontsLoaded || !splashDone) {
+    return <SplashView />;
   }
 
   if (showOnboarding) {
@@ -223,8 +241,10 @@ function MainApp() {
             lang={lang}
             section={patientTab}
             loading={progressLoading}
+            wakingUp={wakingUp}
             error={progressError}
             data={progressData}
+            userEmail={session?.user?.email}
             onRefresh={loadData}
             onToggleLang={toggleLang}
             onLogout={handleLogout}
@@ -235,6 +255,7 @@ function MainApp() {
               <PhysioHomeScreen
                 lang={lang}
                 loading={progressLoading}
+                wakingUp={wakingUp}
                 error={progressError}
                 data={progressData}
                 onRefresh={loadData}
@@ -249,25 +270,44 @@ function MainApp() {
             {physioTab === 'patients' && (
               <View style={{ flex: 1 }}>
                 <View style={styles.subSwitcher}>
-                  <ScaleButton
-                    style={[styles.subPill, patientSubView === 'record' && styles.subPillActive]}
-                    onPress={() => setPatientSubView('record')}
-                  >
-                    <Text style={[styles.subPillText, patientSubView === 'record' && { color: '#fff' }]}>
-                      {isUr ? 'نیا پلان' : 'New Plan'}
-                    </Text>
-                  </ScaleButton>
-                  <ScaleButton
-                    style={[styles.subPill, patientSubView === 'review' && styles.subPillActive]}
-                    onPress={() => setPatientSubView('review')}
-                  >
-                    <Text style={[styles.subPillText, patientSubView === 'review' && { color: '#fff' }]}>
-                      {isUr ? 'جائزہ' : 'AI Review'}
-                    </Text>
-                  </ScaleButton>
+                  {[
+                    { id: 'list', label: isUr ? 'مریض' : 'Patients' },
+                    { id: 'record', label: isUr ? 'نیا پلان' : 'New Plan' },
+                    { id: 'review', label: isUr ? 'جائزہ' : 'AI Review' },
+                  ].map(tab => {
+                    const active = patientSubView === tab.id;
+                    return (
+                      <ScaleButton
+                        key={tab.id}
+                        style={[styles.subPill, active && styles.subPillActive]}
+                        onPress={() => setPatientSubView(tab.id)}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          style={[styles.subPillText, active && { color: '#fff' }]}
+                        >
+                          {tab.label}
+                        </Text>
+                      </ScaleButton>
+                    );
+                  })}
                 </View>
 
-                {patientSubView === 'record' ? (
+                {patientSubView === 'list' && (
+                  <PatientsListScreen
+                    lang={lang}
+                    loading={progressLoading}
+                    wakingUp={wakingUp}
+                    error={progressError}
+                    data={progressData}
+                    onRefresh={loadData}
+                    onGoRecord={() => setPatientSubView('record')}
+                    onOpenPlan={openPlanById}
+                  />
+                )}
+
+                {patientSubView === 'record' && (
                   <RecordScreen
                     lang={lang}
                     onPlanGenerated={(plan) => {
@@ -276,7 +316,9 @@ function MainApp() {
                       setPatientSubView('review');
                     }}
                   />
-                ) : (
+                )}
+
+                {patientSubView === 'review' && (
                   <PlanReviewScreen
                     lang={lang}
                     plan={activePlan}
@@ -289,7 +331,7 @@ function MainApp() {
             )}
 
             {physioTab === 'settings' && (
-              <ScrollView style={styles.settingsScroll} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
+              <ScrollView style={styles.settingsScroll} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
                 <View style={styles.settingsCard}>
                   <View style={styles.brandRow}>
                     <Logo size={48} />
@@ -306,6 +348,32 @@ function MainApp() {
                     <Ionicons name="language" size={20} color={COLORS.primary} />
                     <Text style={styles.secondaryText}>EN | اردو</Text>
                   </ScaleButton>
+                </View>
+
+                <View style={styles.settingsCard}>
+                  <Text style={styles.settingsTitle}>{isUr ? 'مریض یاد دہانی کا وقت' : 'Patient Reminder Times'}</Text>
+                  <View style={styles.presetRow}>
+                    {REMINDER_PRESETS.map(p => {
+                      const active = reminder?.hour === p.hour && reminder?.minute === p.minute;
+                      return (
+                        <ScaleButton
+                          key={p.label}
+                          style={[styles.presetChip, active && styles.presetChipActive]}
+                          onPress={async () => {
+                            try {
+                              const saved = await scheduleDailyReminder(p.hour, p.minute, lang);
+                              setReminder(saved);
+                              Alert.alert('Reminder Set', p.label);
+                            } catch (e) {
+                              Alert.alert('Reminder', e.message);
+                            }
+                          }}
+                        >
+                          <Text style={[styles.presetChipText, active && { color: '#fff' }]}>{p.label}</Text>
+                        </ScaleButton>
+                      );
+                    })}
+                  </View>
                 </View>
 
                 <ScaleButton style={styles.primaryBtn} onPress={handleLogout} accessibilityLabel="Log out">
@@ -402,13 +470,25 @@ const styles = StyleSheet.create({
     marginTop: 12,
     backgroundColor: COLORS.card,
     borderRadius: 24,
-    padding: 4,
+    padding: 5,
+    gap: 6,
     borderWidth: 1,
     borderColor: COLORS.outline,
   },
-  subPill: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  subPill: {
+    flex: 1,
+    minHeight: 42,
+    paddingHorizontal: 8,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   subPillActive: { backgroundColor: COLORS.primary },
-  subPillText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.muted },
+  subPillText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.muted, textAlign: 'center' },
+  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  presetChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: COLORS.primaryTint },
+  presetChipActive: { backgroundColor: COLORS.primary },
+  presetChipText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.text },
   settingsScroll: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
   settingsCard: {
     backgroundColor: COLORS.card,

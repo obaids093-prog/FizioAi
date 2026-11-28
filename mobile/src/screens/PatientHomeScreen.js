@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +19,7 @@ const REMINDER_PRESETS = [
   { label: '09:00 PM', hour: 21, minute: 0 },
 ];
 
-export default function PatientHomeScreen({ lang, section = 'today', loading, error, data, onRefresh, onToggleLang, onLogout }) {
+export default function PatientHomeScreen({ lang, section = 'today', loading, wakingUp, error, data, userEmail, onRefresh, onToggleLang, onLogout }) {
   const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
 
@@ -37,9 +37,17 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, er
     return () => clearInterval(timerRef.current);
   }, []);
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <ScrollView style={styles.container}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+        {wakingUp ? (
+          <View style={styles.wakeCard}>
+            <Ionicons name="time-outline" size={20} color={COLORS.primary} />
+            <Text style={styles.wakeText}>
+              {isUr ? 'سرور جاگ رہا ہے، براہ کرم ایک منٹ انتظار کریں...' : 'Server is waking up, please wait up to a minute...'}
+            </Text>
+          </View>
+        ) : null}
         <SkeletonCard height={110} />
         <SkeletonCard height={100} />
         <SkeletonCard height={100} />
@@ -138,7 +146,12 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, er
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} colors={[COLORS.primary]} />}
+    >
       {section === 'today' && (
         <>
           <View style={styles.warnCard}>
@@ -220,6 +233,13 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, er
 
       {section === 'profile' && (
         <>
+          {userEmail ? (
+            <View style={styles.card}>
+              <Text style={styles.title}>{isUr ? 'اکاؤنٹ' : 'Account'}</Text>
+              <Text style={styles.subText}>{userEmail}</Text>
+            </View>
+          ) : null}
+
           <View style={styles.card}>
             <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'reminderTitle')}</Text>
             <View style={styles.presetRow}>
@@ -328,6 +348,16 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, er
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
+  wakeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.primaryTint,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primary },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 22,

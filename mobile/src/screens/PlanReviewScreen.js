@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -15,6 +15,10 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
   const isUr = lang === 'ur';
   const [draft, setDraft] = useState(plan);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setDraft(plan);
+  }, [plan]);
 
   if (!draft) {
     return (
@@ -161,13 +165,13 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
   const isApproved = draft.status === 'approved';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
       <View style={styles.card}>
         <View style={styles.between}>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{draft.patient_name || 'Patient Plan'}</Text>
-            <View style={[styles.badge, isApproved && { backgroundColor: '#DCFCE7' }]}>
-              <Text style={[styles.badgeText, isApproved && { color: '#166534' }]}>
+            <View style={[styles.badge, isApproved && { backgroundColor: COLORS.primaryTint }]}>
+              <Text style={[styles.badgeText, isApproved && { color: COLORS.primary }]}>
                 {isApproved ? (isUr ? 'تصدیق شدہ' : 'APPROVED') : (isUr ? 'مسودہ (تصدیق باقی)' : 'DRAFT — APPROVAL REQUIRED')}
               </Text>
             </View>

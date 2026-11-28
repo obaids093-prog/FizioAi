@@ -85,7 +85,7 @@ def transcribe():
         transcript = transcribe_audio(audio_bytes, mime_type)
         return jsonify({"transcript": transcript})
     except AIServiceError as exc:
-        return jsonify({"error": str(exc)}), 502
+        return jsonify({"error": str(exc), "code": exc.code}), exc.status_code
 
 
 @api_v1.post("/plans/generate")
@@ -101,7 +101,7 @@ def generate_plan():
     try:
         ai_plan = generate_rehab_plan(req.patient_name, req.body_area, req.instructions)
     except AIServiceError as exc:
-        return jsonify({"error": str(exc)}), 502
+        return jsonify({"error": str(exc), "code": exc.code}), exc.status_code
 
     try:
         # Ensure physio profile exists
@@ -458,12 +458,34 @@ def get_progress():
                 else []
             )
 
+            patient_name_map = {pt["id"]: pt["full_name"] for pt in patients}
             patient_cards = []
             for pt in patients:
                 pt_plans = [p for p in plans if p["patient_id"] == pt["id"]]
                 latest_plan = pt_plans[0] if pt_plans else None
                 pct = 0
                 active_link = None
+                plan_summaries = []
+                for p in pt_plans:
+                    p_ex_count = len([e for e in all_exercises if e["plan_id"] == p["id"]])
+                    p_done_count = len([c for c in today_completions if c["plan_id"] == p["id"]])
+                    p_pct = round((p_done_count / p_ex_count) * 100) if p_ex_count > 0 else 0
+                    p_links = [
+                        l for l in links
+                        if l["plan_id"] == p["id"] and not l.get("revoked_at")
+                    ]
+                    p_link = p_links[0] if p_links else None
+                    plan_summaries.append({
+                        "id": p["id"],
+                        "body_area": p.get("body_area") or pt["body_area"],
+                        "status": p.get("status"),
+                        "created_at": p.get("created_at"),
+                        "approved_at": p.get("approved_at"),
+                        "exercises_count": p_ex_count,
+                        "today_progress_pct": p_pct,
+                        "active_share_token": p_link["token"] if p_link else None,
+                        "share_url": f"{Config.PATIENT_WEB_BASE_URL}/?token={p_link['token']}" if p_link else None,
+                    })
                 if latest_plan:
                     ex_count = len([e for e in all_exercises if e["plan_id"] == latest_plan["id"]])
                     done_count = len([c for c in today_completions if c["plan_id"] == latest_plan["id"]])
@@ -483,6 +505,22 @@ def get_progress():
                     "today_progress_pct": pct,
                     "active_share_token": active_link["token"] if active_link else None,
                     "share_url": f"{Config.PATIENT_WEB_BASE_URL}/?token={active_link['token']}" if active_link else None,
+                    "plans": plan_summaries,
+                })
+
+            recent_plans = []
+            for p in plans[:5]:
+                p_ex_count = len([e for e in all_exercises if e["plan_id"] == p["id"]])
+                p_links = [l for l in links if l["plan_id"] == p["id"] and not l.get("revoked_at")]
+                recent_plans.append({
+                    "id": p["id"],
+                    "patient_id": p["patient_id"],
+                    "patient_name": patient_name_map.get(p["patient_id"], "Patient"),
+                    "body_area": p.get("body_area") or "general",
+                    "status": p.get("status"),
+                    "created_at": p.get("created_at"),
+                    "exercises_count": p_ex_count,
+                    "active_share_token": p_links[0]["token"] if p_links else None,
                 })
 
             sharp_alerts = len([c for c in today_completions if c.get("pain_level") == "sharp"])
@@ -492,6 +530,7 @@ def get_progress():
                 "total_plans": len(plans),
                 "sharp_pain_alerts": sharp_alerts,
                 "patients": patient_cards,
+                "recent_plans": recent_plans,
             })
 
         # Patient role

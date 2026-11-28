@@ -3,6 +3,31 @@ import { getSession } from './supabaseAuth';
 
 const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:5000/api/v1').replace(/\/$/, '');
 const CACHED_PLAN_KEY = 'fizioai_cached_patient_plan';
+const DEFAULT_TIMEOUT_MS = 90000;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out after 90 seconds. The server may still be waking up — please tap Retry.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function wakeServer() {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE}/health`, {}, 90000);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 async function authHeaders() {
   const session = await getSession();
@@ -37,7 +62,7 @@ export async function transcribeAudioFile(uri, durationSeconds) {
     form.append('duration_seconds', String(Math.round(durationSeconds)));
   }
 
-  const res = await fetch(`${API_BASE}/transcribe`, {
+  const res = await fetchWithTimeout(`${API_BASE}/transcribe`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${session.access_token}` },
     body: form,
@@ -47,7 +72,7 @@ export async function transcribeAudioFile(uri, durationSeconds) {
 
 export async function generatePlan(payload) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/plans/generate`, {
+  const res = await fetchWithTimeout(`${API_BASE}/plans/generate`, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -57,13 +82,13 @@ export async function generatePlan(payload) {
 
 export async function getPlan(planId) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/plans/${encodeURIComponent(planId)}`, { headers });
+  const res = await fetchWithTimeout(`${API_BASE}/plans/${encodeURIComponent(planId)}`, { headers });
   return handleJson(res);
 }
 
 export async function updatePlan(planId, payload) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/plans/${encodeURIComponent(planId)}`, {
+  const res = await fetchWithTimeout(`${API_BASE}/plans/${encodeURIComponent(planId)}`, {
     method: 'PUT',
     headers,
     body: JSON.stringify(payload),
@@ -73,7 +98,7 @@ export async function updatePlan(planId, payload) {
 
 export async function deletePlan(planId) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/plans/${encodeURIComponent(planId)}`, {
+  const res = await fetchWithTimeout(`${API_BASE}/plans/${encodeURIComponent(planId)}`, {
     method: 'DELETE',
     headers,
   });
@@ -82,7 +107,7 @@ export async function deletePlan(planId) {
 
 export async function approvePlan(planId) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/plans/${encodeURIComponent(planId)}/approve`, {
+  const res = await fetchWithTimeout(`${API_BASE}/plans/${encodeURIComponent(planId)}/approve`, {
     method: 'POST',
     headers,
   });
@@ -91,7 +116,7 @@ export async function approvePlan(planId) {
 
 export async function sharePlan(planId, expiresInDays = 30) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/plans/${encodeURIComponent(planId)}/share`, {
+  const res = await fetchWithTimeout(`${API_BASE}/plans/${encodeURIComponent(planId)}/share`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ expires_in_days: expiresInDays }),
@@ -101,7 +126,7 @@ export async function sharePlan(planId, expiresInDays = 30) {
 
 export async function revokeShareLink(token) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/share/${encodeURIComponent(token)}`, {
+  const res = await fetchWithTimeout(`${API_BASE}/share/${encodeURIComponent(token)}`, {
     method: 'DELETE',
     headers,
   });
@@ -110,7 +135,7 @@ export async function revokeShareLink(token) {
 
 export async function recordCompletion({ planId, planExerciseId, painLevel = 'none', completed = true }) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/completions`, {
+  const res = await fetchWithTimeout(`${API_BASE}/completions`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -125,7 +150,7 @@ export async function recordCompletion({ planId, planExerciseId, painLevel = 'no
 
 export async function fetchProgress() {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/progress`, { headers });
+  const res = await fetchWithTimeout(`${API_BASE}/progress`, { headers });
   const data = await handleJson(res);
   if (data.role === 'patient' && data.plan) {
     await AsyncStorage.setItem(CACHED_PLAN_KEY, JSON.stringify(data));

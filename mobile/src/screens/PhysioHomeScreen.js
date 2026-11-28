@@ -1,16 +1,16 @@
 import React from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
-import { revokeShareLink } from '../services/api';
 import ScaleButton from '../components/ScaleButton';
 import SkeletonCard from '../components/SkeletonCard';
 
 export default function PhysioHomeScreen({
   lang,
   loading,
+  wakingUp,
   error,
   data,
   onRefresh,
@@ -19,33 +19,19 @@ export default function PhysioHomeScreen({
 }) {
   const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
-  const bottomPad = insets.bottom + 110;
+  const bottomPad = insets.bottom + 120;
 
-  const handleRevoke = (token) => {
-    Alert.alert(
-      t(lang, 'revokeLink'),
-      isUr ? 'کیا آپ واقعی اس مریض کا شیئر لنک بند کرنا چاہتے ہیں؟' : 'Revoke this WhatsApp link so it can no longer be opened?',
-      [
-        { text: isUr ? 'نہیں' : 'Cancel', style: 'cancel' },
-        {
-          text: isUr ? 'ہاں، بند کریں' : 'Revoke',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await revokeShareLink(token);
-              onRefresh();
-            } catch (e) {
-              Alert.alert('Error', e.message);
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  if (loading) {
+  if (loading && !data) {
     return (
       <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: bottomPad }}>
+        {wakingUp ? (
+          <View style={styles.wakeCard}>
+            <Ionicons name="time-outline" size={20} color={COLORS.primary} />
+            <Text style={styles.wakeText}>
+              {isUr ? 'سرور جاگ رہا ہے، براہ کرم ایک منٹ انتظار کریں...' : 'Server is waking up, please wait up to a minute...'}
+            </Text>
+          </View>
+        ) : null}
         <SkeletonCard height={92} />
         <SkeletonCard height={120} />
         <SkeletonCard height={120} />
@@ -53,7 +39,7 @@ export default function PhysioHomeScreen({
     );
   }
 
-  if (error) {
+  if (error && !data) {
     return (
       <View style={styles.centerCard}>
         <View style={styles.errBox}>
@@ -67,10 +53,24 @@ export default function PhysioHomeScreen({
     );
   }
 
-  const patients = data?.patients || [];
+  const recentPlans = data?.recent_plans || [];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: bottomPad }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} colors={[COLORS.primary]} />}
+    >
+      {wakingUp && loading ? (
+        <View style={styles.wakeCard}>
+          <Ionicons name="time-outline" size={20} color={COLORS.primary} />
+          <Text style={styles.wakeText}>
+            {isUr ? 'سرور جاگ رہا ہے، براہ کرم ایک منٹ انتظار کریں...' : 'Server is waking up, please wait up to a minute...'}
+          </Text>
+        </View>
+      ) : null}
+
       <View style={styles.kpiRow}>
         <View style={styles.kpiCard}>
           <Text style={styles.kpiNum}>{data?.total_patients ?? 0}</Text>
@@ -88,56 +88,49 @@ export default function PhysioHomeScreen({
         </View>
       </View>
 
-      {patients.length > 0 && (
-        <ScaleButton style={[styles.primaryBtn, { marginBottom: 14 }]} onPress={onGoRecord}>
-          <Ionicons name="mic" size={20} color="#fff" />
-          <Text style={styles.primaryText}>{t(lang, 'recordTitle')}</Text>
-        </ScaleButton>
-      )}
+      <ScaleButton style={[styles.primaryBtn, { marginBottom: 16 }]} onPress={onGoRecord}>
+        <Ionicons name="mic" size={20} color="#fff" />
+        <Text style={styles.primaryText}>{t(lang, 'recordTitle')}</Text>
+      </ScaleButton>
 
-      {patients.length === 0 ? (
+      <Text style={styles.sectionHeading}>
+        {isUr ? 'آخری 5 پلانز' : 'Recent Plans'}
+      </Text>
+
+      {recentPlans.length === 0 ? (
         <View style={styles.emptyCard}>
           <View style={styles.emptyIcon}>
-            <Ionicons name="people-outline" size={38} color={COLORS.primary} />
+            <Ionicons name="document-text-outline" size={36} color={COLORS.primary} />
           </View>
           <Text style={[styles.emptyTitle, isUr && styles.urdu]}>{t(lang, 'noPatients')}</Text>
           <Text style={[styles.emptySub, isUr && styles.urdu]}>{t(lang, 'noPatientsSub')}</Text>
-          <ScaleButton style={styles.primaryBtn} onPress={onGoRecord}>
-            <Ionicons name="mic" size={20} color="#fff" />
-            <Text style={styles.primaryText}>{t(lang, 'recordTitle')}</Text>
-          </ScaleButton>
         </View>
       ) : (
-        patients.map(pt => (
-          <View key={pt.id} style={styles.card}>
-            <View style={styles.between}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.ptName}>{pt.full_name}</Text>
-                <Text style={styles.ptMeta}>
-                  {pt.body_area.toUpperCase()} · {pt.latest_plan_status || 'no plan'}
-                </Text>
+        recentPlans.map(plan => {
+          const isApproved = plan.status === 'approved';
+          return (
+            <ScaleButton
+              key={plan.id}
+              style={styles.card}
+              onPress={() => onOpenPlan(plan.id)}
+              scaleTo={0.98}
+            >
+              <View style={styles.between}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.ptName}>{plan.patient_name || 'Patient'}</Text>
+                  <Text style={styles.ptMeta}>
+                    {(plan.body_area || 'general').toUpperCase()} · {plan.exercises_count || 0} {isUr ? 'ورزشیں' : 'exercises'}
+                  </Text>
+                </View>
+                <View style={[styles.statusBadge, isApproved ? styles.statusApproved : styles.statusDraft]}>
+                  <Text style={[styles.statusText, isApproved ? styles.statusTextApproved : styles.statusTextDraft]}>
+                    {isApproved ? (isUr ? 'تصدیق شدہ' : 'APPROVED') : (isUr ? 'مسودہ' : 'DRAFT')}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.pctBadge}>
-                <Text style={styles.pctText}>{pt.today_progress_pct}%</Text>
-              </View>
-            </View>
-
-            <View style={styles.btnRow}>
-              {pt.latest_plan_id && (
-                <ScaleButton style={styles.secondaryBtn} onPress={() => onOpenPlan(pt.latest_plan_id)}>
-                  <Ionicons name="document-text-outline" size={18} color={COLORS.primary} />
-                  <Text style={styles.secondaryText}>{isUr ? 'پلان دیکھیں' : 'Open Plan'}</Text>
-                </ScaleButton>
-              )}
-              {pt.active_share_token && (
-                <ScaleButton style={styles.revokeBtn} onPress={() => handleRevoke(pt.active_share_token)}>
-                  <Ionicons name="link-outline" size={18} color={COLORS.errorText} />
-                  <Text style={styles.revokeText}>{t(lang, 'revokeLink')}</Text>
-                </ScaleButton>
-              )}
-            </View>
-          </View>
-        ))
+            </ScaleButton>
+          );
+        })
       )}
     </ScrollView>
   );
@@ -145,6 +138,16 @@ export default function PhysioHomeScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
+  wakeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.primaryTint,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primary },
   kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
   kpiCard: {
     flex: 1,
@@ -161,6 +164,7 @@ const styles = StyleSheet.create({
   },
   kpiNum: { fontFamily: FONTS.extraBold, fontSize: 22, color: COLORS.primary },
   kpiLbl: { fontFamily: FONTS.semiBold, fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  sectionHeading: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.text, marginBottom: 10 },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 22,
@@ -175,35 +179,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  ptName: { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.text },
-  ptMeta: { fontFamily: FONTS.semiBold, fontSize: 12, color: COLORS.muted, marginTop: 2 },
-  pctBadge: { backgroundColor: COLORS.primaryTint, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 },
-  pctText: { fontFamily: FONTS.extraBold, fontSize: 14, color: COLORS.primary },
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' },
-  secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.card,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    paddingHorizontal: 16,
-    minHeight: 46,
-    borderRadius: 23,
-  },
-  secondaryText: { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary },
-  revokeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.errorSoft,
-    paddingHorizontal: 16,
-    minHeight: 46,
-    borderRadius: 23,
-  },
-  revokeText: { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.errorText },
+  ptName: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.text },
+  ptMeta: { fontFamily: FONTS.semiBold, fontSize: 12, color: COLORS.muted, marginTop: 3 },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
+  statusApproved: { backgroundColor: COLORS.primaryTint },
+  statusDraft: { backgroundColor: COLORS.surfaceLow },
+  statusText: { fontFamily: FONTS.bold, fontSize: 11 },
+  statusTextApproved: { color: COLORS.primary },
+  statusTextDraft: { color: COLORS.muted },
   emptyCard: {
     backgroundColor: COLORS.card,
     borderRadius: 24,
@@ -211,15 +194,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: COLORS.outline,
-    elevation: 2,
-    shadowColor: '#101A3A',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
   },
-  emptyIcon: { width: 76, height: 76, borderRadius: 38, backgroundColor: COLORS.primaryTint, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: COLORS.primaryTint, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   emptyTitle: { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.text, textAlign: 'center' },
-  emptySub: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.muted, textAlign: 'center', marginTop: 6, marginBottom: 18 },
+  emptySub: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.muted, textAlign: 'center', marginTop: 6 },
   centerCard: { margin: 16, backgroundColor: COLORS.card, borderRadius: 24, padding: 20, borderWidth: 1, borderColor: COLORS.outline },
   errBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.errorSoft, padding: 14, borderRadius: 14, marginBottom: 14 },
   errText: { flex: 1, fontFamily: FONTS.semiBold, color: COLORS.errorText, fontSize: 13 },

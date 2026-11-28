@@ -13,7 +13,7 @@ export const COLORS = {
   error: '#E5484D',
   errorSoft: '#FEECEF',
   errorText: '#8B1A1E',
-  whatsapp: '#128C7E',
+  whatsapp: '#1E3FAE',
 };
 
 export const FONTS = {
