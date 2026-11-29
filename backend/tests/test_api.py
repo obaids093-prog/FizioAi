@@ -45,6 +45,8 @@ def test_health(client):
     assert res.status_code == 200
     data = res.get_json()
     assert data["status"] == "ok"
+    assert "commit" in data
+    assert "model" in data
 
 
 def test_sanitize_and_schema_validation():
@@ -240,3 +242,34 @@ def test_end_to_end_flow_with_mocked_db_and_ai(client, monkeypatch):
     assert res.status_code == 200
     res = client.get(f"/api/v1/share/{share_token}")
     assert res.status_code == 403
+
+
+def test_gemini_flash_lite_fallback(monkeypatch):
+    from app.services import gemini_service
+
+    called_urls = []
+
+    class FakeResp:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.ok = 200 <= status_code < 300
+            self._payload = payload
+            self.text = str(payload)
+
+        def json(self):
+            return self._payload
+
+    def fake_post(url, headers=None, json=None, timeout=60):
+        called_urls.append(url)
+        if "gemini-2.5-flash-lite" in url:
+            return FakeResp(200, {"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}, "finishReason": "STOP"}]})
+        return FakeResp(429, {})
+
+    monkeypatch.setattr(gemini_service.Config, "GEMINI_API_KEY", "AIza-fake-key")
+    monkeypatch.setattr(gemini_service.Config, "GEMINI_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr(gemini_service.requests, "post", fake_post)
+    monkeypatch.setattr(gemini_service.time, "sleep", lambda _: None)
+
+    result = gemini_service._call_gemini([{"text": "hello"}])
+    assert result == '{"ok": true}'
+    assert any("gemini-2.5-flash-lite" in u for u in called_urls)

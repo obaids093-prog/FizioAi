@@ -1,3 +1,5 @@
+import os
+import subprocess
 from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, g, jsonify, request
 from pydantic import ValidationError
@@ -45,11 +47,30 @@ def _calculate_streak(dates_set: set[str]) -> int:
     return streak
 
 
+def _get_git_commit() -> str:
+    env_commit = (os.getenv("RENDER_GIT_COMMIT") or "").strip()
+    if env_commit:
+        return env_commit[:7]
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except Exception:
+        return "unknown"
+
+
+COMMIT_HASH = _get_git_commit()
+
+
 @api_v1.get("/health")
 def health():
     return jsonify({
         "status": "ok",
         "version": "1.0.0",
+        "commit": COMMIT_HASH,
+        "model": Config.GEMINI_MODEL or "gemini-2.5-flash",
         "edge_tts": Config.ENABLE_EDGE_TTS,
     })
 

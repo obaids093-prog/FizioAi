@@ -94,6 +94,9 @@ def _extract_json(raw_text: str) -> dict:
         raise
 
 
+FALLBACK_GEMINI_MODEL = "gemini-2.5-flash-lite"
+
+
 def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
     api_key = Config.GEMINI_API_KEY
     last_err = None
@@ -121,7 +124,7 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
         if res.status_code == 429:
             logger.warning("OpenRouter rate limit (429) on attempt %s", attempt + 1)
             last_err = AIServiceError(
-                "AI service is busy (rate limit). Please wait a moment and try again.",
+                "AI is busy, try again in a minute (code 429)",
                 code="RATE_LIMITED",
                 status_code=429,
             )
@@ -130,7 +133,7 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
         if not res.ok:
             logger.warning("OpenRouter HTTP %s: %s", res.status_code, res.text[:300])
             last_err = AIServiceError(
-                f"AI service returned status {res.status_code}. Please try again.",
+                f"AI service error (code {res.status_code}). Please try again.",
                 code="AI_HTTP_ERROR",
                 status_code=502,
             )
@@ -143,7 +146,7 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
 
         if finish_reason == "content_filter":
             raise AIServiceError(
-                "Instruction was blocked by AI safety filter. Please rephrase.",
+                "Instruction was blocked by AI safety filter. Please rephrase (code SAFETY_BLOCKED).",
                 code="SAFETY_BLOCKED",
                 status_code=422,
             )
@@ -151,7 +154,7 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
         text = (choice.get("message") or {}).get("content") or ""
         if finish_reason == "length" and not text.strip():
             last_err = AIServiceError(
-                "AI response hit token limit before completing. Please try again.",
+                "AI response hit token limit before completing (code MAX_TOKENS). Please try again.",
                 code="MAX_TOKENS",
                 status_code=502,
             )
@@ -159,7 +162,7 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
 
         if not text.strip():
             last_err = AIServiceError(
-                "AI service returned an empty response. Please try again.",
+                "AI returned an empty response (code EMPTY_RESPONSE). Please try again.",
                 code="EMPTY_RESPONSE",
                 status_code=502,
             )
@@ -167,26 +170,21 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
 
         return text
 
-    raise last_err or AIServiceError("AI service returned an empty response.", code="EMPTY_RESPONSE", status_code=502)
+    raise last_err or AIServiceError(
+        "AI returned an empty response (code EMPTY_RESPONSE). Please try again.",
+        code="EMPTY_RESPONSE",
+        status_code=502,
+    )
 
 
-def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict | None = None) -> str:
-    api_key = Config.GEMINI_API_KEY
-    if not api_key:
-        raise AIServiceError("AI service is not configured on the server.", code="NOT_CONFIGURED", status_code=503)
-
-    if api_key.startswith("sk-or-"):
-        has_audio = any("inlineData" in p for p in parts if isinstance(p, dict))
-        if has_audio:
-            raise AIServiceError(
-                "Audio transcription requires a Google Gemini API key (AIza...) or typed/keyboard-dictated instructions.",
-                code="AUDIO_NOT_SUPPORTED",
-                status_code=400,
-            )
-        text_prompt = "\n".join(p["text"] for p in parts if isinstance(p, dict) and "text" in p)
-        return _call_openrouter(text_prompt, temperature=temperature)
-
-    model = Config.GEMINI_MODEL or "gemini-2.5-flash"
+def _call_gemini_model(
+    model: str,
+    api_key: str,
+    parts: list,
+    temperature: float = 0.25,
+    response_schema: dict | None = None,
+    max_attempts: int = 2,
+) -> str:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     gen_config = {
@@ -199,7 +197,7 @@ def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict |
         gen_config["responseSchema"] = response_schema
 
     last_err = None
-    for attempt in range(2):
+    for attempt in range(max_attempts):
         if attempt > 0:
             time.sleep(1.5 * attempt)
 
@@ -221,18 +219,18 @@ def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict |
         )
 
         if res.status_code == 429:
-            logger.warning("Gemini 429 rate limit on attempt %s", attempt + 1)
+            logger.warning("Gemini (%s) 429 rate limit on attempt %s", model, attempt + 1)
             last_err = AIServiceError(
-                "AI rate limit reached (429). Please wait a moment and retry.",
+                "AI is busy, try again in a minute (code 429)",
                 code="RATE_LIMITED",
                 status_code=429,
             )
             continue
 
         if not res.ok:
-            logger.warning("Gemini HTTP %s: %s", res.status_code, res.text[:300])
+            logger.warning("Gemini (%s) HTTP %s: %s", model, res.status_code, res.text[:300])
             last_err = AIServiceError(
-                f"AI service returned status {res.status_code}. Please try again.",
+                f"AI service error (code {res.status_code}). Please try again.",
                 code="AI_HTTP_ERROR",
                 status_code=502,
             )
@@ -244,11 +242,11 @@ def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict |
         candidate = candidates[0] if candidates else {}
         finish_reason = candidate.get("finishReason", "")
 
-        logger.info("Gemini finishReason=%s promptFeedback=%s", finish_reason, prompt_feedback)
+        logger.info("Gemini (%s) finishReason=%s promptFeedback=%s", model, finish_reason, prompt_feedback)
 
         if prompt_feedback.get("blockReason") or finish_reason == "SAFETY":
             raise AIServiceError(
-                "The instruction was blocked by AI safety filters. Please rephrase clearly.",
+                "The instruction was blocked by AI safety filters (code SAFETY_BLOCKED). Please rephrase clearly.",
                 code="SAFETY_BLOCKED",
                 status_code=422,
             )
@@ -258,7 +256,7 @@ def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict |
 
         if finish_reason == "MAX_TOKENS" and not text.strip():
             last_err = AIServiceError(
-                "AI output exceeded max tokens (MAX_TOKENS). Please shorten or simplify instructions.",
+                "AI output exceeded max tokens (code MAX_TOKENS). Please shorten or simplify instructions.",
                 code="MAX_TOKENS",
                 status_code=502,
             )
@@ -266,7 +264,7 @@ def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict |
 
         if not text.strip():
             last_err = AIServiceError(
-                "AI service returned an empty response. Please try again.",
+                "AI returned an empty response (code EMPTY_RESPONSE). Please try again.",
                 code="EMPTY_RESPONSE",
                 status_code=502,
             )
@@ -278,7 +276,7 @@ def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict |
                 _extract_json(text)
             except Exception:
                 last_err = AIServiceError(
-                    "AI output was cut off (MAX_TOKENS). Please try again.",
+                    "AI output was cut off (code MAX_TOKENS). Please try again.",
                     code="MAX_TOKENS",
                     status_code=502,
                 )
@@ -286,7 +284,44 @@ def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict |
 
         return text
 
-    raise last_err or AIServiceError("AI service returned an empty response.", code="EMPTY_RESPONSE", status_code=502)
+    raise last_err or AIServiceError(
+        "AI returned an empty response (code EMPTY_RESPONSE). Please try again.",
+        code="EMPTY_RESPONSE",
+        status_code=502,
+    )
+
+
+def _call_gemini(parts: list, temperature: float = 0.25, response_schema: dict | None = None) -> str:
+    api_key = Config.GEMINI_API_KEY
+    if not api_key:
+        raise AIServiceError("AI service is not configured on the server (code NOT_CONFIGURED).", code="NOT_CONFIGURED", status_code=503)
+
+    if api_key.startswith("sk-or-"):
+        has_audio = any("inlineData" in p for p in parts if isinstance(p, dict))
+        if has_audio:
+            raise AIServiceError(
+                "Audio transcription requires a Google Gemini API key (AIza...) or typed/keyboard-dictated instructions.",
+                code="AUDIO_NOT_SUPPORTED",
+                status_code=400,
+            )
+        text_prompt = "\n".join(p["text"] for p in parts if isinstance(p, dict) and "text" in p)
+        return _call_openrouter(text_prompt, temperature=temperature)
+
+    model = Config.GEMINI_MODEL or "gemini-2.5-flash"
+    try:
+        return _call_gemini_model(model, api_key, parts, temperature=temperature, response_schema=response_schema, max_attempts=2)
+    except AIServiceError as exc:
+        if exc.code in ("EMPTY_RESPONSE", "RATE_LIMITED") and model != FALLBACK_GEMINI_MODEL:
+            logger.warning("Primary model %s failed with %s; retrying once with %s", model, exc.code, FALLBACK_GEMINI_MODEL)
+            return _call_gemini_model(
+                FALLBACK_GEMINI_MODEL,
+                api_key,
+                parts,
+                temperature=temperature,
+                response_schema=response_schema,
+                max_attempts=1,
+            )
+        raise
 
 
 def transcribe_audio(audio_bytes: bytes, mime_type: str) -> str:

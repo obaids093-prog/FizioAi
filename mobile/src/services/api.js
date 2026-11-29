@@ -20,9 +20,9 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_M
   }
 }
 
-export async function wakeServer() {
+export async function wakeServer(timeoutMs = DEFAULT_TIMEOUT_MS) {
   try {
-    const res = await fetchWithTimeout(`${API_BASE}/health`, {}, 90000);
+    const res = await fetchWithTimeout(`${API_BASE}/health`, {}, timeoutMs);
     return res.ok;
   } catch {
     return false;
@@ -43,7 +43,13 @@ async function authHeaders() {
 async function handleJson(res) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status}).`);
+    const baseMsg = data.error || `Request failed (${res.status}).`;
+    const code = data.code || (res.status >= 400 ? String(res.status) : '');
+    const msg = code && !baseMsg.includes(code) ? `${baseMsg} (code ${code})` : baseMsg;
+    const err = new Error(msg);
+    err.code = code;
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
