@@ -43,8 +43,8 @@ function MainApp() {
     NotoNastaliqUrdu_700Bold,
   });
 
-  const [ready, setReady] = useState(false);
-  const [splashDone, setSplashDone] = useState(false);
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const [serverChecked, setServerChecked] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [session, setSession] = useState(null);
   const [lang, setLang] = useState('en');
@@ -64,27 +64,43 @@ function MainApp() {
   const wakeTimerRef = useRef(null);
 
   useEffect(() => {
-    wakeServer();
-    getSavedReminderTime().then(setReminder).catch(() => {});
-    const minSplashTimer = setTimeout(() => setSplashDone(true), 1800);
+    let active = true;
+
     (async () => {
       try {
-        const savedLang = await AsyncStorage.getItem(LANG_KEY);
+        const [savedLang, onboarded, sess, savedReminder] = await Promise.all([
+          AsyncStorage.getItem(LANG_KEY),
+          AsyncStorage.getItem(ONBOARD_KEY),
+          getSession(),
+          getSavedReminderTime().catch(() => null),
+        ]);
+        if (!active) return;
         if (savedLang === 'ur' || savedLang === 'en') setLang(savedLang);
-        const onboarded = await AsyncStorage.getItem(ONBOARD_KEY);
         if (!onboarded) setShowOnboarding(true);
-        const sess = await getSession();
         if (sess) setSession(sess);
+        if (savedReminder) setReminder(savedReminder);
       } finally {
-        setReady(true);
-        SplashScreen.hideAsync().catch(() => {});
+        if (active) setSessionChecked(true);
       }
+
+      const awake = await wakeServer(3500);
+      if (!awake) {
+        wakeServer();
+      }
+      if (active) setServerChecked(true);
     })();
+
     return () => {
-      clearTimeout(minSplashTimer);
+      active = false;
       clearTimeout(wakeTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (fontsLoaded && sessionChecked) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded, sessionChecked]);
 
   const role = session?.user?.user_metadata?.role || progressData?.role || 'physio';
 
@@ -162,8 +178,17 @@ function MainApp() {
     }
   };
 
-  if (!ready || !fontsLoaded || !splashDone) {
-    return <SplashView />;
+  if (!fontsLoaded || !sessionChecked || !serverChecked) {
+    const splashProgress =
+      (fontsLoaded ? 0.34 : 0) +
+      (sessionChecked ? 0.33 : 0) +
+      (serverChecked ? 0.33 : 0);
+    const splashStatus = !fontsLoaded
+      ? 'Loading typography...'
+      : !sessionChecked
+        ? 'Restoring session...'
+        : 'Preparing your workspace';
+    return <SplashView progress={splashProgress} statusText={splashStatus} />;
   }
 
   if (showOnboarding) {

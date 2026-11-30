@@ -1,6 +1,15 @@
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
 const SESSION_KEY = 'fizioai_supabase_session';
+const isWeb = Platform.OS === 'web';
+
+const storage = {
+  getItem: (key) => (isWeb ? AsyncStorage.getItem(key) : SecureStore.getItemAsync(key)),
+  setItem: (key, val) => (isWeb ? AsyncStorage.setItem(key, val) : SecureStore.setItemAsync(key, val)),
+  removeItem: (key) => (isWeb ? AsyncStorage.removeItem(key) : SecureStore.deleteItemAsync(key)),
+};
 
 const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -33,14 +42,14 @@ async function authRequest(path, body, token = null) {
 
 export async function saveSession(session) {
   if (!session) {
-    await SecureStore.deleteItemAsync(SESSION_KEY);
+    await storage.removeItem(SESSION_KEY);
     return;
   }
-  await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
+  await storage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 export async function getSession() {
-  const raw = await SecureStore.getItemAsync(SESSION_KEY);
+  const raw = await storage.getItem(SESSION_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
