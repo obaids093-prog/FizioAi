@@ -132,8 +132,15 @@
   <script>
     // Configure your deployed Flask backend URL here before deploying to Vercel:
     const API_BASE = window.FIZIOAI_API_BASE || localStorage.getItem('fizioai_api_base') || 'https://fizioai-ss7x.onrender.com/api/v1';
+    const SUPABASE_URL = 'https://mgncqmjbhembadyeorxv.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_6Ci7I0gQ6GzI7JVdpfLR0g_juCnXrvR';
 
     const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+    const recoveryType = hashParams.get('type') || params.get('type');
+    const recoveryToken = hashParams.get('access_token') || '';
+    const authCode = params.get('code') || '';
+    const authError = hashParams.get('error_description') || params.get('error_description') || hashParams.get('error') || params.get('error') || '';
     const token = params.get('token') || '';
     const apiOverride = params.get('api');
     if (apiOverride && apiOverride.startsWith('https://')) {
@@ -282,15 +289,124 @@
       }
     }
 
+    let activeView = 'plan';
+
     document.getElementById('langToggle').addEventListener('click', () => {
       lang = lang === 'ur' ? 'en' : 'ur';
       localStorage.setItem('fizioai_web_lang', lang);
       applyDir();
-      if (currentPlan) renderPlan();
+      if (activeView === 'recovery') renderRecoveryForm();
+      else if (activeView === 'verified') renderEmailVerified();
+      else if (activeView === 'authError') renderAuthError();
+      else if (currentPlan) renderPlan();
     });
 
+    function renderEmailVerified() {
+      activeView = 'verified';
+      const isUr = lang === 'ur';
+      document.getElementById('heroTitle').textContent = isUr ? 'ای میل تصدیق ہو گئی!' : 'Email Verified!';
+      document.getElementById('heroSub').textContent = isUr
+        ? 'آپ کا فزیو اے آئی اکاؤنٹ اب فعال ہے'
+        : 'Your FizioAI account is now active';
+      document.getElementById('appRoot').innerHTML = `
+        <div class="card" style="text-align:center;padding:28px 20px;">
+          <div style="width:56px;height:56px;border-radius:28px;background:#DBEAFE;color:#1E3FAE;display:inline-flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;margin-bottom:14px;">✓</div>
+          <h2 class="${isUr ? 'urdu' : ''}" style="font-size:20px;font-weight:800;color:var(--text);margin-bottom:8px;">
+            ${isUr ? 'آپ کا اکاؤنٹ تصدیق ہو گیا ہے' : 'Account Confirmed'}
+          </h2>
+          <p class="${isUr ? 'urdu' : ''}" style="font-size:15px;color:var(--muted);line-height:1.6;">
+            ${isUr
+              ? 'آپ کا ای میل کامیابی سے تصدیق ہو گیا ہے۔ اب آپ FizioAI موبائل ایپ کھول کر اپنے ای میل اور پاس ورڈ سے لاگ ان کر سکتے ہیں۔'
+              : 'Your email has been verified successfully. You can now open the FizioAI app and log in with your email and password.'}
+          </p>
+        </div>
+      `;
+    }
+
+    function renderAuthError() {
+      activeView = 'authError';
+      const isUr = lang === 'ur';
+      document.getElementById('heroTitle').textContent = isUr ? 'لنک کی میعاد ختم' : 'Link Expired';
+      document.getElementById('heroSub').textContent = isUr ? 'براہ کرم دوبارہ کوشش کریں' : 'Please try again from the FizioAI app';
+      renderError(
+        'یہ تصدیقی لنک پہلے ہی استعمال ہو چکا ہے یا اس کی میعاد ختم ہو گئی ہے۔ اگر آپ تصدیق کر چکے ہیں تو FizioAI ایپ میں لاگ ان کریں۔',
+        `${authError || 'This verification link is invalid or expired.'} If you already confirmed your email, open the FizioAI app and log in.`,
+        false
+      );
+    }
+
+    function renderRecoveryForm() {
+      const isUr = lang === 'ur';
+      document.getElementById('heroTitle').textContent = isUr ? 'نیا پاس ورڈ سیٹ کریں' : 'Set New Password';
+      document.getElementById('heroSub').textContent = isUr ? 'اپنا نیا فزیو اے آئی پاس ورڈ درج کریں' : 'Enter a new password for your FizioAI account';
+      document.getElementById('appRoot').innerHTML = `
+        <div class="card">
+          <label style="display:block;font-weight:700;font-size:13px;color:var(--muted);margin-bottom:6px;">
+            ${isUr ? 'نیا پاس ورڈ (کم از کم 6 حروف)' : 'New Password (min 6 characters)'}
+          </label>
+          <input id="newPwInput" type="password" placeholder="••••••••" style="width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--outline);font-size:15px;margin-bottom:12px;" />
+          <label style="display:block;font-weight:700;font-size:13px;color:var(--muted);margin-bottom:6px;">
+            ${isUr ? 'پاس ورڈ کی تصدیق کریں' : 'Confirm Password'}
+          </label>
+          <input id="confirmPwInput" type="password" placeholder="••••••••" style="width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--outline);font-size:15px;margin-bottom:14px;" />
+          <div id="pwMsg" style="margin-bottom:12px;font-size:13px;font-weight:600;"></div>
+          <button id="savePwBtn" class="btn-primary" type="button">
+            ${isUr ? 'پاس ورڈ اپڈیٹ کریں' : 'Update Password'}
+          </button>
+        </div>
+      `;
+      document.getElementById('savePwBtn').addEventListener('click', async () => {
+        const pw = document.getElementById('newPwInput').value;
+        const cpw = document.getElementById('confirmPwInput').value;
+        const msgEl = document.getElementById('pwMsg');
+        if (pw.length < 6) {
+          msgEl.style.color = 'var(--error-text)';
+          msgEl.textContent = isUr ? 'پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے۔' : 'Password must be at least 6 characters.';
+          return;
+        }
+        if (pw !== cpw) {
+          msgEl.style.color = 'var(--error-text)';
+          msgEl.textContent = isUr ? 'دونوں پاس ورڈ ایک جیسے نہیں ہیں۔' : 'Passwords do not match.';
+          return;
+        }
+        const btn = document.getElementById('savePwBtn');
+        btn.disabled = true;
+        try {
+          const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${recoveryToken}`,
+            },
+            body: JSON.stringify({ password: pw }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.msg || data.error_description || 'Could not update password.');
+          msgEl.style.color = 'var(--primary)';
+          msgEl.textContent = isUr
+            ? 'پاس ورڈ کامیابی سے تبدیل ہو گیا! اب آپ FizioAI ایپ میں لاگ ان کر سکتے ہیں۔'
+            : 'Password updated! You can now log in to FizioAI with your new password.';
+        } catch (err) {
+          msgEl.style.color = 'var(--error-text)';
+          msgEl.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
     applyDir();
-    loadPlan();
+    if (authError) {
+      renderAuthError();
+    } else if (recoveryType === 'recovery' && recoveryToken) {
+      activeView = 'recovery';
+      renderRecoveryForm();
+    } else if (recoveryType === 'signup' || recoveryType === 'email' || recoveryType === 'email_change' || recoveryToken || authCode) {
+      renderEmailVerified();
+    } else {
+      loadPlan();
+    }
   </script>
 </body>
 </html>
