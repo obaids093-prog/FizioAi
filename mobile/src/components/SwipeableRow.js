@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, RADIUS } from '../theme';
@@ -8,6 +8,7 @@ const ACTION_WIDTH = 148;
 
 /**
  * Lightweight gesture-handler-free swipeable container revealing Edit & Archive/Restore actions.
+ * Keeps actions hidden (opacity 0) at rest so translucent GlassCards never show bleed-through ghosts.
  */
 export default function SwipeableRow({
   children,
@@ -20,9 +21,21 @@ export default function SwipeableRow({
 }) {
   const translateX = useRef(new Animated.Value(0)).current;
   const openOffset = useRef(0);
+  const [isOpen, setIsOpen] = useState(false);
+
+  const actionsOpacity = useMemo(
+    () =>
+      translateX.interpolate({
+        inputRange: isRtl ? [0, 14, 40, ACTION_WIDTH] : [-ACTION_WIDTH, -40, -14, 0],
+        outputRange: isRtl ? [0, 0.2, 0.95, 1] : [1, 0.95, 0.2, 0],
+        extrapolate: 'clamp',
+      }),
+    [translateX, isRtl]
+  );
 
   const snapTo = (target) => {
     openOffset.current = target;
+    setIsOpen(target !== 0);
     Animated.spring(translateX, {
       toValue: target,
       useNativeDriver: true,
@@ -50,7 +63,7 @@ export default function SwipeableRow({
           snapTo(shouldOpen ? (isRtl ? ACTION_WIDTH : -ACTION_WIDTH) : 0);
         },
         onPanResponderTerminate: () => {
-          snapTo(0);
+          snapTo(openOffset.current);
         },
       }),
     [isRtl]
@@ -63,10 +76,19 @@ export default function SwipeableRow({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.actionsWrap, isRtl ? styles.actionsLeft : styles.actionsRight]}>
+      <Animated.View
+        pointerEvents={isOpen ? 'auto' : 'none'}
+        style={[
+          styles.actionsWrap,
+          isRtl ? styles.actionsLeft : styles.actionsRight,
+          { opacity: actionsOpacity },
+        ]}
+      >
         <ScaleButton
+          containerStyle={styles.actionFlex}
           style={[styles.actionBtn, styles.editBtn]}
           onPress={() => handleAction(onEdit)}
+          depth={3}
           accessibilityLabel={editLabel}
         >
           <Ionicons name="create-outline" size={18} color={COLORS.onPrimary} />
@@ -74,18 +96,22 @@ export default function SwipeableRow({
         </ScaleButton>
 
         <ScaleButton
+          containerStyle={styles.actionFlex}
           style={[styles.actionBtn, isArchived ? styles.restoreBtn : styles.archiveBtn]}
           onPress={() => handleAction(onArchiveOrRestore)}
+          depth={3}
           accessibilityLabel={archiveLabel}
         >
           <Ionicons
             name={isArchived ? 'refresh-outline' : 'archive-outline'}
             size={18}
-            color={COLORS.onPrimary}
+            color={isArchived ? COLORS.onPrimary : COLORS.text}
           />
-          <Text style={styles.actionText}>{archiveLabel}</Text>
+          <Text style={[styles.actionText, !isArchived && { color: COLORS.text }]}>
+            {archiveLabel}
+          </Text>
         </ScaleButton>
-      </View>
+      </Animated.View>
 
       <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
         {children}
@@ -98,7 +124,7 @@ const styles = StyleSheet.create({
   container: {
     position: 'relative',
     overflow: 'hidden',
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.lg,
   },
   actionsWrap: {
     position: 'absolute',
@@ -116,9 +142,12 @@ const styles = StyleSheet.create({
   actionsLeft: {
     left: 0,
   },
+  actionFlex: {
+    flex: 1,
+  },
   actionBtn: {
     flex: 1,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,

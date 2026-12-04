@@ -23,6 +23,7 @@ import GlassCard from './GlassCard';
 export default function SplashView({
   progress = 0,
   statusText = 'Preparing your workspace',
+  fontsLoaded = true,
 }) {
   const insets = useSafeAreaInsets();
 
@@ -145,11 +146,11 @@ export default function SplashView({
         </View>
 
         <Animated.View style={[styles.textWrap, { opacity: textOpacity, transform: [{ translateY: textSlide }] }]}>
-          <Text style={styles.brandTitle}>
+          <Text style={[styles.brandTitle, !fontsLoaded && styles.fallbackBold]}>
             Fizio<Text style={styles.brandAccent}>AI</Text>
           </Text>
-          <Text style={styles.urduTagline}>آپ کی آواز، مریض کی شفا</Text>
-          <Text style={styles.enTagline}>Your voice, your patient&apos;s recovery</Text>
+          <Text style={[styles.urduTagline, !fontsLoaded && styles.fallbackUrdu]}>آپ کی آواز، مریض کی شفا</Text>
+          <Text style={[styles.enTagline, !fontsLoaded && styles.fallbackSemi]}>Your voice, your patient&apos;s recovery</Text>
         </Animated.View>
       </View>
 
@@ -166,7 +167,7 @@ export default function SplashView({
           <View style={styles.track}>
             <Animated.View style={[styles.trackFill, { width: barWidth }]} />
           </View>
-          <Text style={styles.footerLabel}>{statusText}</Text>
+          <Text numberOfLines={2} style={[styles.footerLabel, !fontsLoaded && styles.fallbackSemi]}>{statusText}</Text>
         </GlassCard>
       </Animated.View>
     </GradientBackground>
@@ -227,11 +228,13 @@ const styles = StyleSheet.create({
   textWrap: {
     alignItems: 'center',
     marginTop: 22,
+    paddingHorizontal: 12,
   },
   brandTitle: {
     fontFamily: FONTS.extraBold,
-    fontSize: 38,
-    letterSpacing: -0.8,
+    fontSize: 36,
+    letterSpacing: 0,
+    paddingHorizontal: 6,
     color: COLORS.text,
   },
   brandAccent: {
@@ -239,21 +242,24 @@ const styles = StyleSheet.create({
   },
   urduTagline: {
     fontFamily: FONTS.urduBold,
-    fontSize: 22,
-    lineHeight: 42,
+    fontSize: 21,
+    lineHeight: 54,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
     color: COLORS.primaryContainer,
-    marginTop: 6,
+    marginTop: 4,
     textAlign: 'center',
   },
   enTagline: {
     fontFamily: FONTS.semiBold,
     fontSize: 15,
+    lineHeight: 22,
     color: COLORS.muted,
-    marginTop: 4,
+    marginTop: 2,
     textAlign: 'center',
   },
   footer: {
-    paddingHorizontal: 36,
+    paddingHorizontal: 32,
   },
   footerCard: {
     paddingVertical: 14,
@@ -275,8 +281,22 @@ const styles = StyleSheet.create({
   footerLabel: {
     fontFamily: FONTS.semiBold,
     fontSize: 12,
+    lineHeight: 18,
     color: COLORS.muted,
     marginTop: 8,
-    letterSpacing: 0.3,
+    textAlign: 'center',
+  },
+  fallbackBold: {
+    fontFamily: undefined,
+    fontWeight: '800',
+  },
+  fallbackSemi: {
+    fontFamily: undefined,
+    fontWeight: '600',
+  },
+  fallbackUrdu: {
+    fontFamily: undefined,
+    fontWeight: '700',
+    lineHeight: 36,
   },
 });

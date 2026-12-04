@@ -2,6 +2,7 @@ export const COLORS = {
   // Primary Emerald-Teal system
   primary: '#1F8F7E',
   primaryContainer: '#166E61', // Dark teal for crisp white text (WCAG AA >= 5.9:1)
+  primaryDepth: '#0E4C43', // Deep 3D tactile button base lip
   onPrimary: '#FFFFFF',
   onPrimaryDark: '#12363A',
   primaryTint: '#D9F3EE',
@@ -12,6 +13,7 @@ export const COLORS = {
   onSecondary: '#12363A', // Deep teal-navy on coral for WCAG AA (5.5:1)
   coral: '#FF7F61',
   coralDark: '#E5694D',
+  coralDepth: '#C94E32', // Deep 3D tactile coral base lip
   coralSoft: '#FFE8E2',
   coralText: '#8C2914',
   peach: '#FFD9C2',
@@ -28,6 +30,9 @@ export const COLORS = {
   glass: 'rgba(255, 255, 255, 0.56)',
   glassStrong: 'rgba(255, 255, 255, 0.78)',
   glassBorder: 'rgba(255, 255, 255, 0.76)',
+  glassDepth: '#A6D6CB',
+  bevelHighlight: 'rgba(255, 255, 255, 0.92)',
+  bevelBottom: 'rgba(18, 54, 58, 0.14)',
 
   // Typography & outlines (WCAG AA on glass & mint-peach)
   text: '#12363A',

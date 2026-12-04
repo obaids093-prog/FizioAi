@@ -29,6 +29,7 @@ import PrimaryButton from '../components/PrimaryButton';
 import ScaleButton from '../components/ScaleButton';
 import SkeletonCard from '../components/SkeletonCard';
 import ErrorBanner from '../components/ErrorBanner';
+import { AnimatedEnter } from '../components/AnimatedPrimitives';
 
 const FILTER_OPTIONS = [
   { id: 'all', key: 'allFilter' },
@@ -237,13 +238,14 @@ export default function PlansListScreen({
           </GlassCard>
         ) : null}
 
-        {plans.map((pl) => {
+        {plans.map((pl, idx) => {
           const isBusy = busyId === pl.id;
           const isArchived = Boolean(pl.archived_at);
           const hasActiveLink = Boolean(pl.active_share_token);
 
           return (
-            <GlassCard key={pl.id} variant="elevated" radius={24} style={styles.planCardWrap} contentStyle={styles.planCard}>
+            <AnimatedEnter key={pl.id} index={idx}>
+              <GlassCard variant="elevated" radius={24} style={styles.planCardWrap} contentStyle={styles.planCard}>
               <View style={[styles.between, isUr && styles.rowReverse]}>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.patientTitle, isUr && styles.urduRight]}>{pl.patient_name || 'Patient'}</Text>
@@ -309,7 +311,8 @@ export default function PlansListScreen({
                   <Ionicons name="trash-outline" size={15} color={COLORS.errorText} />
                 </ScaleButton>
               </View>
-            </GlassCard>
+              </GlassCard>
+            </AnimatedEnter>
           );
         })}
       </ScrollView>

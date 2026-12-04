@@ -54,7 +54,9 @@ function AppHeader({ topInset, isUr, subtitle, userName, onToggleLang }) {
       <View style={[styles.brandRow, isUr && styles.rowReverse]}>
         <Logo size={42} />
         <View style={{ flex: 1 }}>
-          <Text style={[styles.subBrand, isUr && { textAlign: 'right' }]}>{subtitle}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.subBrand, isUr && { textAlign: 'right' }]}>
+            {subtitle}
+          </Text>
           <Text numberOfLines={1} style={[styles.brand, isUr && { textAlign: 'right' }]}>{userName}</Text>
         </View>
       </View>
@@ -287,7 +289,7 @@ function PhysioWorkspace({
     <ProfileScreen
       lang={lang}
       session={session}
-      onProfileUpdated={(prof) => setProfileData(prof)}
+      onProfileUpdated={setProfileData}
       onLogout={handleLogout}
       onAccountDeleted={async () => {
         await signOut();
@@ -327,6 +329,7 @@ function MainApp() {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const tabFade = useRef(new Animated.Value(1)).current;
+  const tabShift = useRef(new Animated.Value(0)).current;
   const wakeTimerRef = useRef(null);
 
   useEffect(() => {
@@ -400,8 +403,12 @@ function MainApp() {
   };
 
   const animateTab = () => {
-    tabFade.setValue(0.45);
-    Animated.timing(tabFade, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+    tabFade.setValue(0.5);
+    tabShift.setValue(10);
+    Animated.parallel([
+      Animated.timing(tabFade, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.spring(tabShift, { toValue: 0, speed: 24, bounciness: 5, useNativeDriver: true }),
+    ]).start();
   };
 
   const switchPhysioTab = (next) => {
@@ -431,6 +438,7 @@ function MainApp() {
   if (!fontsLoaded || !sessionChecked || !serverChecked) {
     return (
       <SplashView
+        fontsLoaded={fontsLoaded}
         progress={computeSplashProgress(fontsLoaded, sessionChecked, serverChecked)}
         statusText={getSplashStatus(fontsLoaded, sessionChecked)}
       />
@@ -471,7 +479,7 @@ function MainApp() {
           onToggleLang={toggleLang}
         />
 
-        <Animated.View style={{ flex: 1, opacity: tabFade }}>
+        <Animated.View style={{ flex: 1, opacity: tabFade, transform: [{ translateY: tabShift }] }}>
           {role === 'patient' ? (
             <PatientHomeScreen
               lang={lang}
@@ -570,13 +578,13 @@ const styles = StyleSheet.create({
     color: COLORS.muted,
   },
   headerActionBtn: {
-    minHeight: 40,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: 38,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     flexShrink: 0,
   },
   langEn: {
@@ -591,9 +599,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.glassBorder,
   },
   langUr: {
-    fontFamily: FONTS.urduBold,
+    fontWeight: '700',
     color: COLORS.primaryContainer,
-    fontSize: 12,
-    lineHeight: 22,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

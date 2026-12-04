@@ -1,8 +1,12 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { useReducedMotion } from 'react-native-reanimated';
 import { COLORS, FONTS } from '../theme';
 
+/**
+ * Smooth animated circular SVG completion ring.
+ */
 export default function ProgressRing({
   pct = 0,
   size = 86,
@@ -10,10 +14,54 @@ export default function ProgressRing({
   color = COLORS.primary,
   trackColor = COLORS.primaryTint,
 }) {
-  const clamped = Math.max(0, Math.min(100, pct));
+  const reducedMotion = useReducedMotion();
+  const target = Math.max(0, Math.min(100, pct));
+  const [animatedPct, setAnimatedPct] = useState(reducedMotion ? target : 0);
+  const currentRef = useRef(reducedMotion ? target : 0);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      currentRef.current = target;
+      setAnimatedPct(target);
+      return;
+    }
+
+    const startVal = currentRef.current;
+    if (Math.abs(target - startVal) < 0.5) {
+      currentRef.current = target;
+      setAnimatedPct(target);
+      return;
+    }
+
+    let rafId = null;
+    const duration = 480;
+    const startTs = Date.now();
+
+    const step = () => {
+      const elapsed = Date.now() - startTs;
+      const t = Math.min(1, elapsed / duration);
+      // Cubic ease-out
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = startVal + (target - startVal) * eased;
+      currentRef.current = next;
+      setAnimatedPct(next);
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        currentRef.current = target;
+        setAnimatedPct(target);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [target, reducedMotion]);
+
   const r = (size - strokeWidth) / 2;
   const c = 2 * Math.PI * r;
-  const offset = c - (clamped / 100) * c;
+  const offset = c - (animatedPct / 100) * c;
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
@@ -40,7 +88,7 @@ export default function ProgressRing({
           color: COLORS.text,
         }}
       >
-        {clamped}%
+        {Math.round(animatedPct)}%
       </Text>
     </View>
   );

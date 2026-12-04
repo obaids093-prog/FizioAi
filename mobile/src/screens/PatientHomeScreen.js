@@ -14,6 +14,7 @@ import SkeletonCard from '../components/SkeletonCard';
 import GlassCard from '../components/GlassCard';
 import PrimaryButton from '../components/PrimaryButton';
 import ErrorBanner from '../components/ErrorBanner';
+import { AnimatedEnter } from '../components/AnimatedPrimitives';
 
 const REMINDER_PRESETS = [
   { label: '08:00 AM', hour: 8, minute: 0 },
@@ -32,58 +33,64 @@ function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak,
   const isUr = lang === 'ur';
   return (
     <>
-      <GlassCard variant="warning" radius={20} style={styles.gap12} contentStyle={styles.warnCard}>
-        <Ionicons name="warning" size={18} color={COLORS.errorText} />
-        <Text style={[styles.warnText, isUr && styles.urdu]}>
-          {isUr ? plan.precautions_urdu : plan.precautions_english} · {t(lang, 'disclaimer')}
-        </Text>
-      </GlassCard>
+      <AnimatedEnter index={0}>
+        <GlassCard variant="warning" radius={20} style={styles.gap12} contentStyle={styles.warnCard}>
+          <Ionicons name="warning" size={18} color={COLORS.errorText} />
+          <Text style={[styles.warnText, isUr && styles.urdu]}>
+            {isUr ? plan.precautions_urdu : plan.precautions_english} · {t(lang, 'disclaimer')}
+          </Text>
+        </GlassCard>
+      </AnimatedEnter>
 
-      <GlassCard variant="elevated" radius={28} style={styles.gap12} contentStyle={styles.card}>
-        <View style={styles.between}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'todayProgress')}</Text>
-            <Text style={styles.subText}>
-              {completedSet.size}/{exercises.length} · 🔥 {streak} {t(lang, 'streakLabel')}
-            </Text>
+      <AnimatedEnter index={1}>
+        <GlassCard variant="elevated" radius={28} style={styles.gap12} contentStyle={styles.card}>
+          <View style={styles.between}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'todayProgress')}</Text>
+              <Text style={styles.subText}>
+                {completedSet.size}/{exercises.length} · 🔥 {streak} {t(lang, 'streakLabel')}
+              </Text>
+            </View>
+            <ProgressRing pct={pct} color={COLORS.primary} trackColor={COLORS.primaryTint} />
           </View>
-          <ProgressRing pct={pct} color={COLORS.primary} trackColor={COLORS.primaryTint} />
-        </View>
 
-        <PrimaryButton
-          title={t(lang, 'listenBtn')}
-          icon="volume-high"
-          variant="teal"
-          style={{ marginTop: 14 }}
-          onPress={() => Speech.speak(isUr ? plan.urdu_simple : plan.english_simple, { language: isUr ? 'ur-PK' : 'en-US', rate: 0.9 })}
-        />
-      </GlassCard>
+          <PrimaryButton
+            title={t(lang, 'listenBtn')}
+            icon="volume-high"
+            variant="teal"
+            style={{ marginTop: 14 }}
+            onPress={() => Speech.speak(isUr ? plan.urdu_simple : plan.english_simple, { language: isUr ? 'ur-PK' : 'en-US', rate: 0.9 })}
+          />
+        </GlassCard>
+      </AnimatedEnter>
 
-      {exercises.map((ex) => {
+      {exercises.map((ex, idx) => {
         const done = completedSet.has(ex.id);
         return (
-          <ScaleButton key={ex.id} style={styles.gap12} onPress={() => onOpenDetail(ex)} scaleTo={0.98}>
-            <GlassCard
-              variant={done ? 'tint' : 'default'}
-              radius={24}
-              style={done && styles.doneBorder}
-              contentStyle={styles.card}
-            >
-              <View style={styles.between}>
-                <ExerciseMedia exercise={ex} bodyArea={plan.body_area} size={66} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.timeTag}>{ex.time_of_day}</Text>
-                  <Text style={[styles.exTitle, isUr && styles.urdu]}>{isUr ? ex.title_ur : ex.title}</Text>
-                  <Text style={styles.subText}>{ex.sets} × {ex.reps} · {ex.hold_seconds}s</Text>
+          <AnimatedEnter key={ex.id} index={idx + 2}>
+            <ScaleButton style={styles.gap12} onPress={() => onOpenDetail(ex)} scaleTo={0.98}>
+              <GlassCard
+                variant={done ? 'tint' : 'default'}
+                radius={24}
+                style={done && styles.doneBorder}
+                contentStyle={styles.card}
+              >
+                <View style={styles.between}>
+                  <ExerciseMedia exercise={ex} bodyArea={plan.body_area} size={66} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.timeTag}>{ex.time_of_day}</Text>
+                    <Text style={[styles.exTitle, isUr && styles.urdu]}>{isUr ? ex.title_ur : ex.title}</Text>
+                    <Text style={styles.subText}>{ex.sets} × {ex.reps} · {ex.hold_seconds}s</Text>
+                  </View>
+                  <Ionicons
+                    name={done ? 'checkmark-circle' : 'chevron-forward-circle-outline'}
+                    size={28}
+                    color={done ? COLORS.primaryContainer : COLORS.muted}
+                  />
                 </View>
-                <Ionicons
-                  name={done ? 'checkmark-circle' : 'chevron-forward-circle-outline'}
-                  size={28}
-                  color={done ? COLORS.primaryContainer : COLORS.muted}
-                />
-              </View>
-            </GlassCard>
-          </ScaleButton>
+              </GlassCard>
+            </ScaleButton>
+          </AnimatedEnter>
         );
       })}
     </>
@@ -217,6 +224,20 @@ function ExerciseDetailModal({
 
               <View style={styles.timerBox}>
                 <Text style={styles.clock}>{String(holdSec).padStart(2, '0')}s · {repsDone}/{activeEx.reps} reps</Text>
+                <View style={styles.holdTrack}>
+                  <View
+                    style={[
+                      styles.holdFill,
+                      {
+                        width: `${Math.max(
+                          0,
+                          Math.min(100, (holdSec / Math.max(activeEx.hold_seconds || 5, 1)) * 100)
+                        )}%`,
+                        backgroundColor: timerRunning ? COLORS.coral : COLORS.primary,
+                      },
+                    ]}
+                  />
+                </View>
                 <View style={styles.btnRow}>
                   <ScaleButton style={[styles.softBtn, { flex: 1, justifyContent: 'center' }]} onPress={onStartTimer}>
                     <Ionicons name="timer" size={18} color={COLORS.primaryContainer} />
@@ -489,6 +510,8 @@ const styles = StyleSheet.create({
   modalCard: { backgroundColor: COLORS.surfaceLow, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, borderTopWidth: 1, borderColor: '#FFFFFF' },
   stepText: { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.text, lineHeight: 24, marginBottom: 10 },
   timerBox: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, alignItems: 'center', gap: 10, borderWidth: 1, borderColor: COLORS.primaryTintStrong },
+  holdTrack: { width: '100%', height: 7, borderRadius: 4, backgroundColor: COLORS.primaryTint, overflow: 'hidden' },
+  holdFill: { height: '100%', borderRadius: 4 },
   clock: { fontFamily: FONTS.extraBold, fontSize: 24, color: COLORS.primaryContainer },
   btnRow: { flexDirection: 'row', gap: 10, width: '100%' },
   painRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },

@@ -1,16 +1,47 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import { COLORS, FONTS, GRADIENTS } from '../theme';
-import ScaleButton from './ScaleButton';
+import { ShimmerSweep } from './AnimatedPrimitives';
+
+const VARIANT_META = {
+  teal: {
+    fg: '#FFFFFF',
+    depthBg: COLORS.primaryDepth,
+    topHighlight: 'rgba(255, 255, 255, 0.45)',
+    gradient: GRADIENTS.tealButton,
+  },
+  coral: {
+    fg: COLORS.text,
+    depthBg: COLORS.coralDepth,
+    topHighlight: 'rgba(255, 255, 255, 0.58)',
+    gradient: GRADIENTS.coralButton,
+  },
+  glass: {
+    fg: COLORS.primaryContainer,
+    depthBg: COLORS.glassDepth,
+    topHighlight: 'rgba(255, 255, 255, 0.92)',
+    gradient: null,
+  },
+  danger: {
+    fg: COLORS.coralText,
+    depthBg: 'rgba(201, 78, 50, 0.35)',
+    topHighlight: 'rgba(255, 255, 255, 0.72)',
+    gradient: null,
+  },
+};
 
 /**
- * Reusable pill CTA button matching the Mint & Peach Glassmorphism system:
- * - 'teal': #1F8F7E -> #166E61 gradient with white text (WCAG AA >= 5.9:1)
- * - 'coral': #FF947A -> #FF7F61 gradient with #12363A dark teal text (WCAG AA >= 5.5:1)
- * - 'glass': frosted translucent pill with #166E61 border & text
- * - 'danger': soft coral #FFE8E2 pill with #8C2914 text
+ * 3D tactile pill CTA button with fixed-footprint depth cushion, top specular gloss,
+ * animated press depression, and subtle diagonal light shimmer on primary CTAs.
  */
 export default function PrimaryButton({
   title,
@@ -24,78 +55,148 @@ export default function PrimaryButton({
   textStyle,
   accessibilityLabel,
 }) {
-  const isGradient = variant === 'teal' || variant === 'coral';
-  const gradColors = variant === 'coral' ? GRADIENTS.coralButton : GRADIENTS.tealButton;
+  const reducedMotion = useReducedMotion();
+  const press = useSharedValue(0);
+  const meta = VARIANT_META[variant] || VARIANT_META.teal;
+  const isGradient = Boolean(meta.gradient);
+  const isDisabled = disabled || loading;
+  const flatStyle = style ? StyleSheet.flatten(style) : null;
+  const hasExplicitWidthOrFlex = Boolean(
+    flatStyle && (flatStyle.flex !== undefined || flatStyle.width !== undefined)
+  );
 
-  const fgColor = {
-    teal: '#FFFFFF',
-    coral: COLORS.text,
-    glass: COLORS.primaryContainer,
-    danger: COLORS.coralText,
-  }[variant] || '#FFFFFF';
+  const handlePressIn = () => {
+    if (isDisabled) return;
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    if (!reducedMotion) {
+      press.value = withSpring(1, { damping: 16, stiffness: 360 });
+    }
+  };
 
-  const containerStyle = [
-    styles.base,
-    variant === 'teal' && styles.tealShadow,
-    variant === 'coral' && styles.coralShadow,
-    variant === 'glass' && styles.glassSurface,
-    variant === 'danger' && styles.dangerSurface,
-    style,
-  ];
+  const handlePressOut = () => {
+    if (!reducedMotion) {
+      press.value = withSpring(0, { damping: 14, stiffness: 280 });
+    }
+  };
+
+  const capAnimStyle = useAnimatedStyle(() => ({
+    opacity: isDisabled ? 0.62 : 1,
+    transform: [
+      { translateY: press.value * 3.5 },
+      { scale: 1 - press.value * 0.015 },
+    ],
+  }));
 
   const renderContent = () => (
     <View style={styles.innerRow}>
       {loading ? (
-        <ActivityIndicator size="small" color={fgColor} />
+        <ActivityIndicator size="small" color={meta.fg} />
       ) : (
-        icon && iconPosition === 'left' && <Ionicons name={icon} size={20} color={fgColor} />
+        icon && iconPosition === 'left' && <Ionicons name={icon} size={20} color={meta.fg} />
       )}
-      <Text numberOfLines={1} style={[styles.label, { color: fgColor }, textStyle]}>
+      <Text numberOfLines={1} style={[styles.label, { color: meta.fg }, textStyle]}>
         {title}
       </Text>
       {!loading && icon && iconPosition === 'right' && (
-        <Ionicons name={icon} size={20} color={fgColor} />
+        <Ionicons name={icon} size={20} color={meta.fg} />
       )}
     </View>
   );
 
   return (
-    <ScaleButton
+    <Pressable
       onPress={onPress}
-      disabled={disabled || loading}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      disabled={isDisabled}
       accessibilityLabel={accessibilityLabel || title}
-      style={containerStyle}
+      accessibilityRole="button"
+      style={[
+        styles.outerSlot,
+        !hasExplicitWidthOrFlex && styles.fullWidth,
+        variant === 'teal' && styles.tealShadow,
+        variant === 'coral' && styles.coralShadow,
+        style,
+      ]}
     >
-      {isGradient ? (
-        <LinearGradient
-          colors={gradColors}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.gradFill}
-        >
-          {renderContent()}
-        </LinearGradient>
-      ) : (
-        renderContent()
-      )}
-    </ScaleButton>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.depthBase,
+          { backgroundColor: meta.depthBg, opacity: isDisabled ? 0.45 : 1 },
+        ]}
+      />
+      <Animated.View
+        style={[
+          styles.capShell,
+          { borderTopColor: meta.topHighlight },
+          variant === 'glass' && styles.glassSurface,
+          variant === 'danger' && styles.dangerSurface,
+          capAnimStyle,
+        ]}
+      >
+        {isGradient ? (
+          <LinearGradient
+            colors={meta.gradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.gradFill}
+          >
+            <View pointerEvents="none" style={styles.topGlossBand} />
+            <ShimmerSweep active={!isDisabled} />
+            {renderContent()}
+          </LinearGradient>
+        ) : (
+          renderContent()
+        )}
+      </Animated.View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  base: {
+  outerSlot: {
+    minHeight: 58,
+    paddingBottom: 4,
+    position: 'relative',
+  },
+  fullWidth: {
     width: '100%',
-    minHeight: 56,
+  },
+  depthBase: {
+    position: 'absolute',
+    left: 1,
+    right: 1,
+    top: 5,
+    bottom: 0,
     borderRadius: 28,
+  },
+  capShell: {
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 27,
     overflow: 'hidden',
     justifyContent: 'center',
+    borderTopWidth: 1.5,
   },
   gradFill: {
     width: '100%',
-    minHeight: 56,
+    minHeight: 54,
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  topGlossBand: {
+    position: 'absolute',
+    top: 2,
+    left: 20,
+    right: 20,
+    height: 12,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   innerRow: {
     flexDirection: 'row',
@@ -103,36 +204,34 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingHorizontal: 18,
-    minHeight: 56,
+    minHeight: 54,
   },
   label: {
     fontFamily: FONTS.bold,
     fontSize: 16,
   },
   tealShadow: {
-    backgroundColor: COLORS.primaryContainer,
     shadowColor: COLORS.primaryContainer,
     shadowOpacity: 0.28,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    elevation: 5,
   },
   coralShadow: {
-    backgroundColor: COLORS.coral,
     shadowColor: COLORS.coral,
     shadowOpacity: 0.34,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    elevation: 5,
   },
   glassSurface: {
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    backgroundColor: 'rgba(255, 255, 255, 0.84)',
     borderWidth: 1.5,
     borderColor: COLORS.primary,
   },
   dangerSurface: {
     backgroundColor: COLORS.coralSoft,
     borderWidth: 1,
-    borderColor: 'rgba(255, 127, 97, 0.35)',
+    borderColor: 'rgba(255, 127, 97, 0.38)',
   },
 });

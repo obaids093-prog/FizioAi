@@ -22,6 +22,104 @@ import SkeletonCard from '../components/SkeletonCard';
 import SwipeableRow from '../components/SwipeableRow';
 import PatientFormModal from '../components/PatientFormModal';
 import ErrorBanner from '../components/ErrorBanner';
+import { AnimatedEnter } from '../components/AnimatedPrimitives';
+
+function getEmptySubtitle(filterMode, isUr, lang) {
+  if (filterMode === 'archived') {
+    return isUr ? 'آرکائیو کیے گئے مریض یہاں نظر آئیں گے۔' : 'Archived patients will appear here.';
+  }
+  return t(lang, 'noPatientsSub');
+}
+
+function PatientsEmptyState({ filterMode, isUr, lang, onAddNew, onGoRecord }) {
+  return (
+    <GlassCard variant="elevated" radius={28} contentStyle={styles.emptyCard}>
+      <View style={styles.emptyIconWrap}>
+        <Ionicons name="people-outline" size={34} color={COLORS.primaryContainer} />
+      </View>
+      <Text style={[styles.emptyTitle, isUr && styles.urdu]}>
+        {filterMode === 'archived' ? t(lang, 'noArchivedPatients') : t(lang, 'noPatients')}
+      </Text>
+      <Text style={[styles.emptySub, isUr && styles.urdu]}>
+        {getEmptySubtitle(filterMode, isUr, lang)}
+      </Text>
+      {filterMode === 'active' ? (
+        <View style={{ width: '100%', gap: 10, marginTop: 16 }}>
+          <PrimaryButton
+            title={t(lang, 'addPatient')}
+            icon="person-add"
+            variant="teal"
+            onPress={onAddNew}
+          />
+          {onGoRecord ? (
+            <PrimaryButton
+              title={t(lang, 'tabNewPlan')}
+              icon="mic"
+              variant="coral"
+              onPress={onGoRecord}
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </GlassCard>
+  );
+}
+
+function PatientCardRow({ pt, idx, lang, isUr, onEdit, onArchiveOrRestore, onOpenDetail }) {
+  const plansCount = pt.plans_count ?? (Array.isArray(pt.plans) ? pt.plans.length : 0);
+  const hasPlans = plansCount > 0;
+  const isArchived = Boolean(pt.archived_at);
+  const planUnit = plansCount === 1 ? t(lang, 'planCountSingle') : t(lang, 'plansCountLabel');
+
+  return (
+    <AnimatedEnter index={idx} style={styles.swipeWrap}>
+      <SwipeableRow
+        onEdit={() => onEdit(pt)}
+        onArchiveOrRestore={() => onArchiveOrRestore(pt)}
+        editLabel={t(lang, 'editAction')}
+        archiveLabel={isArchived ? t(lang, 'restoreAction') : t(lang, 'archiveAction')}
+        isArchived={isArchived}
+        isRtl={isUr}
+      >
+        <GlassCard variant="elevated" radius={24}>
+          <ScaleButton
+            style={[styles.patientCardContent, isUr && styles.rowReverse]}
+            onPress={() => onOpenDetail?.(pt)}
+          >
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{(pt.full_name || 'P').slice(0, 2).toUpperCase()}</Text>
+            </View>
+            <View style={styles.center}>
+              <Text style={[styles.patientName, isUr && styles.urduRight]}>{pt.full_name}</Text>
+              <Text style={styles.metaText}>
+                {(pt.body_area || 'general').toUpperCase()} • {plansCount} {planUnit}
+              </Text>
+
+              {hasPlans && (pt.latest_plan_status || pt.active_share_token) ? (
+                <View style={[styles.badgeRow, isUr && styles.rowReverse]}>
+                  {pt.latest_plan_status ? (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{String(pt.latest_plan_status).toUpperCase()}</Text>
+                    </View>
+                  ) : null}
+                  {pt.active_share_token ? (
+                    <View style={[styles.badge, styles.badgeActive]}>
+                      <Text style={[styles.badgeText, { color: COLORS.primaryContainer }]}>
+                        {t(lang, 'shareStatusActive').toUpperCase()}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+
+            <ProgressRing pct={pt.today_progress_pct || 0} size={54} strokeWidth={5} />
+          </ScaleButton>
+        </GlassCard>
+      </SwipeableRow>
+    </AnimatedEnter>
+  );
+}
 
 /**
  * Real patient directory with live search, Active/Archived filter, swipe Edit & Archive/Restore,
@@ -192,101 +290,33 @@ export default function PatientsListScreen({
         ) : null}
 
         {!isBusy && displayed.length === 0 ? (
-          <GlassCard variant="elevated" radius={28} contentStyle={styles.emptyCard}>
-            <View style={styles.emptyIconWrap}>
-              <Ionicons name="people-outline" size={34} color={COLORS.primaryContainer} />
-            </View>
-            <Text style={[styles.emptyTitle, isUr && styles.urdu]}>
-              {filterMode === 'archived' ? t(lang, 'noArchivedPatients') : t(lang, 'noPatients')}
-            </Text>
-            <Text style={[styles.emptySub, isUr && styles.urdu]}>
-              {filterMode === 'archived'
-                ? (isUr ? 'آرکائیو کیے گئے مریض یہاں نظر آئیں گے۔' : 'Archived patients will appear here.')
-                : t(lang, 'noPatientsSub')}
-            </Text>
-            {filterMode === 'active' ? (
-              <View style={{ width: '100%', gap: 10, marginTop: 16 }}>
-                <PrimaryButton
-                  title={t(lang, 'addPatient')}
-                  icon="person-add"
-                  variant="teal"
-                  onPress={() => {
-                    setEditingPatient(null);
-                    setFormOpen(true);
-                  }}
-                />
-                {onGoRecord ? (
-                  <PrimaryButton
-                    title={t(lang, 'tabNewPlan')}
-                    icon="mic"
-                    variant="coral"
-                    onPress={onGoRecord}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-          </GlassCard>
+          <PatientsEmptyState
+            filterMode={filterMode}
+            isUr={isUr}
+            lang={lang}
+            onAddNew={() => {
+              setEditingPatient(null);
+              setFormOpen(true);
+            }}
+            onGoRecord={onGoRecord}
+          />
         ) : null}
 
-        {displayed.map((pt) => {
-          const plansCount = pt.plans_count ?? (Array.isArray(pt.plans) ? pt.plans.length : 0);
-          const hasPlans = plansCount > 0;
-          const isArchived = Boolean(pt.archived_at);
-
-          return (
-            <View key={pt.id} style={styles.swipeWrap}>
-              <SwipeableRow
-                onEdit={() => {
-                  setEditingPatient(pt);
-                  setFormOpen(true);
-                }}
-                onArchiveOrRestore={() => handleArchiveOrRestore(pt)}
-                editLabel={t(lang, 'editAction')}
-                archiveLabel={isArchived ? t(lang, 'restoreAction') : t(lang, 'archiveAction')}
-                isArchived={isArchived}
-                isRtl={isUr}
-              >
-                <GlassCard variant="elevated" radius={24}>
-                  <ScaleButton
-                    style={[styles.patientCardContent, isUr && styles.rowReverse]}
-                    onPress={() => onOpenPatientDetail?.(pt)}
-                  >
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>{(pt.full_name || 'P').slice(0, 2).toUpperCase()}</Text>
-                    </View>
-                    <View style={styles.center}>
-                      <Text style={[styles.patientName, isUr && styles.urduRight]}>{pt.full_name}</Text>
-                      <Text style={styles.metaText}>
-                        {(pt.body_area || 'general').toUpperCase()} • {plansCount}{' '}
-                        {plansCount === 1 ? t(lang, 'planCountSingle') : t(lang, 'plansCountLabel')}
-                      </Text>
-
-                      {/* Data Bug Fix: show badges ONLY when plansCount > 0 */}
-                      {hasPlans && (pt.latest_plan_status || pt.active_share_token) ? (
-                        <View style={[styles.badgeRow, isUr && styles.rowReverse]}>
-                          {pt.latest_plan_status ? (
-                            <View style={styles.badge}>
-                              <Text style={styles.badgeText}>{String(pt.latest_plan_status).toUpperCase()}</Text>
-                            </View>
-                          ) : null}
-                          {pt.active_share_token ? (
-                            <View style={[styles.badge, styles.badgeActive]}>
-                              <Text style={[styles.badgeText, { color: COLORS.primaryContainer }]}>
-                                {t(lang, 'shareStatusActive').toUpperCase()}
-                              </Text>
-                            </View>
-                          ) : null}
-                        </View>
-                      ) : null}
-                    </View>
-
-                    <ProgressRing pct={pt.today_progress_pct || 0} size={54} strokeWidth={5} />
-                  </ScaleButton>
-                </GlassCard>
-              </SwipeableRow>
-            </View>
-          );
-        })}
+        {displayed.map((pt, idx) => (
+          <PatientCardRow
+            key={pt.id}
+            pt={pt}
+            idx={idx}
+            lang={lang}
+            isUr={isUr}
+            onEdit={(item) => {
+              setEditingPatient(item);
+              setFormOpen(true);
+            }}
+            onArchiveOrRestore={handleArchiveOrRestore}
+            onOpenDetail={onOpenPatientDetail}
+          />
+        ))}
       </ScrollView>
 
       {undoPatient ? (
@@ -306,7 +336,7 @@ export default function PatientsListScreen({
         initialPatient={editingPatient}
         onClose={() => setFormOpen(false)}
         onSaved={() => {
-          loadList();
+          loadList().catch(() => {});
           onRefresh?.();
         }}
       />

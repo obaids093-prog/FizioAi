@@ -1,43 +1,71 @@
-import React, { useRef, useState } from 'react';
-import { Animated, Pressable } from 'react-native';
+import React from 'react';
+import { Platform, Pressable, StyleSheet } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
+/**
+ * UI-thread tactile spring button supporting optional 3D vertical press depth.
+ */
 export default function ScaleButton({
   children,
   onPress,
+  onLayout,
+  containerStyle,
   style,
   scaleTo = 0.96,
+  depth = 0,
   disabled = false,
   accessibilityLabel,
   accessibilityRole = 'button',
 }) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const [pressed, setPressed] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const pressProgress = useSharedValue(0);
 
   const handlePressIn = () => {
     if (disabled) return;
-    setPressed(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    Animated.spring(scale, { toValue: scaleTo, useNativeDriver: true, speed: 35, bounciness: 6 }).start();
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    if (reducedMotion) return;
+    scale.value = withSpring(scaleTo, { damping: 16, stiffness: 320 });
+    pressProgress.value = withSpring(1, { damping: 18, stiffness: 360 });
   };
 
   const handlePressOut = () => {
-    setPressed(false);
-    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 28, bounciness: 10 }).start();
+    if (reducedMotion) return;
+    scale.value = withSpring(1, { damping: 14, stiffness: 260 });
+    pressProgress.value = withSpring(0, { damping: 15, stiffness: 280 });
   };
+
+  const animStyle = useAnimatedStyle(() => {
+    const ty = depth > 0 ? pressProgress.value * Math.min(depth, 5) : 0;
+    return {
+      opacity: disabled ? 0.55 : 1 - pressProgress.value * 0.1,
+      transform: [{ translateY: ty }, { scale: scale.value }],
+    };
+  });
+
+  const flat = style ? StyleSheet.flatten(style) : null;
+  const pressableStyle = [flat?.flex !== undefined ? { flex: flat.flex } : null, containerStyle];
 
   return (
     <Pressable
       onPress={onPress}
+      onLayout={onLayout}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       disabled={disabled}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={accessibilityRole}
+      style={pressableStyle}
     >
-      <Animated.View style={[style, { transform: [{ scale }], opacity: disabled ? 0.55 : pressed ? 0.86 : 1 }]}>
-        {children}
-      </Animated.View>
+      <Animated.View style={[style, animStyle]}>{children}</Animated.View>
     </Pressable>
   );
 }

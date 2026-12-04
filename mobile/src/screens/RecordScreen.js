@@ -13,6 +13,8 @@ import GlassCard from '../components/GlassCard';
 import PrimaryButton from '../components/PrimaryButton';
 import PatientFormModal from '../components/PatientFormModal';
 import ErrorBanner from '../components/ErrorBanner';
+import { AnimatedEnter } from '../components/AnimatedPrimitives';
+import { AudioWaveformBars } from '../components/MicWaveVisual';
 
 export default function RecordScreen({
   lang,
@@ -68,7 +70,7 @@ export default function RecordScreen({
 
   useEffect(() => {
     if (pickerOpen) {
-      fetchPatientChoices();
+      fetchPatientChoices().catch(() => {});
     }
   }, [pickerOpen]);
 
@@ -100,7 +102,7 @@ export default function RecordScreen({
       timerRef.current = setInterval(() => {
         setRecSeconds(prev => {
           if (prev >= 119) {
-            stopRecording();
+            stopRecording().catch(() => {});
           }
           return prev + 1;
         });
@@ -184,7 +186,8 @@ export default function RecordScreen({
   return (
     <>
       <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }} showsVerticalScrollIndicator={false}>
-        <GlassCard variant="elevated" radius={28} contentStyle={styles.card}>
+        <AnimatedEnter index={0}>
+          <GlassCard variant="elevated" radius={28} contentStyle={styles.card}>
           <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'recordTitle')}</Text>
 
           <ErrorBanner error={errorMsg} lang={lang} />
@@ -224,12 +227,14 @@ export default function RecordScreen({
           <ScaleButton
             style={[styles.micBtn, isRecording && styles.micBtnActive]}
             onPress={isRecording ? stopRecording : startRecording}
+            depth={3}
             disabled={Boolean(busyMsg)}
           >
             <Ionicons name={isRecording ? 'stop-circle' : 'mic'} size={24} color={isRecording ? COLORS.text : COLORS.primaryContainer} />
             <Text style={[styles.micText, isRecording && { color: COLORS.text }]}>
               {isRecording ? `${t(lang, 'stopRecord')} (${recSeconds}s)` : t(lang, 'tapRecord')}
             </Text>
+            {isRecording ? <AudioWaveformBars active /> : null}
           </ScaleButton>
 
           <ScaleButton
@@ -274,144 +279,45 @@ export default function RecordScreen({
             disabled={Boolean(busyMsg) || isRecording}
             style={{ marginTop: 16 }}
           />
-        </GlassCard>
+          </GlassCard>
+        </AnimatedEnter>
       </ScrollView>
 
-      <Modal visible={showLibrary} animationType="slide" transparent>
-        <View style={styles.modalBg}>
-          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-            <View style={styles.between}>
-              <Text style={styles.title}>{isUr ? 'ورزش لائبریری' : 'Clinical Exercises'}</Text>
-              <TouchableOpacity onPress={() => setShowLibrary(false)} style={styles.closeBtn}>
-                <Ionicons name="close-circle" size={28} color={COLORS.muted} />
-              </TouchableOpacity>
-            </View>
+      <ExerciseLibraryModal
+        visible={showLibrary}
+        lang={lang}
+        isUr={isUr}
+        bottomInset={insets.bottom}
+        libSearch={libSearch}
+        libArea={libArea}
+        filteredExercises={filteredExercises}
+        onChangeSearch={setLibSearch}
+        onSelectArea={setLibArea}
+        onAddExercise={addLibraryExercise}
+        onClose={() => setShowLibrary(false)}
+      />
 
-            <View style={styles.searchWrap}>
-              <Ionicons name="search" size={18} color={COLORS.muted} />
-              <TextInput
-                style={styles.searchInput}
-                value={libSearch}
-                onChangeText={setLibSearch}
-                placeholder={isUr ? 'ورزش تلاش کریں...' : `Search ${EXERCISE_LIBRARY.length} clinical exercises...`}
-              />
-            </View>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10, maxHeight: 42 }}>
-              <ScaleButton
-                style={[styles.chip, libArea === 'all' && styles.chipActive]}
-                onPress={() => setLibArea('all')}
-              >
-                <Text style={[styles.chipText, libArea === 'all' && { color: '#FFFFFF' }]}>
-                  All ({EXERCISE_LIBRARY.length})
-                </Text>
-              </ScaleButton>
-              {BODY_AREAS.map(b => (
-                <ScaleButton
-                  key={b.id}
-                  style={[styles.chip, libArea === b.id && styles.chipActive]}
-                  onPress={() => setLibArea(b.id)}
-                >
-                  <Text style={[styles.chipText, libArea === b.id && { color: '#FFFFFF' }]}>
-                    {isUr ? b.ur : b.en}
-                  </Text>
-                </ScaleButton>
-              ))}
-            </ScrollView>
-
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-              {filteredExercises.map(ex => (
-                <View key={ex.id} style={styles.libCard}>
-                  <View style={styles.libTop}>
-                    <ExerciseMedia exercise={{ exercise_slug: ex.slug }} bodyArea={ex.area} size={64} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.libMeta}>
-                        {ex.area.toUpperCase()} · {ex.reps}×{ex.sets}
-                      </Text>
-                      <Text style={styles.libTitle}>{ex.title}</Text>
-                      <Text style={styles.libTitleUr}>{ex.title_ur}</Text>
-                    </View>
-                    <ScaleButton style={styles.addChipBtn} onPress={() => addLibraryExercise(ex)}>
-                      <Ionicons name="add-circle" size={18} color={COLORS.primaryContainer} />
-                      <Text style={styles.addChipText}>Add</Text>
-                    </ScaleButton>
-                  </View>
-                  <Text style={styles.libDesc}>{ex.desc}</Text>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={pickerOpen} animationType="slide" transparent onRequestClose={() => setPickerOpen(false)}>
-        <View style={styles.modalBg}>
-          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-            <View style={[styles.between, isUr && styles.rowReverse]}>
-              <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'pickPatient')}</Text>
-              <TouchableOpacity onPress={() => setPickerOpen(false)} style={styles.closeBtn}>
-                <Ionicons name="close-circle" size={28} color={COLORS.muted} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.searchWrap}>
-              <Ionicons name="search" size={18} color={COLORS.muted} />
-              <TextInput
-                style={[styles.searchInput, isUr && { textAlign: 'right' }]}
-                value={pickerSearch}
-                onChangeText={setPickerSearch}
-                placeholder={t(lang, 'searchPatients')}
-                placeholderTextColor={COLORS.muted}
-              />
-            </View>
-
-            <PrimaryButton
-              title={t(lang, 'addNewPatientOption')}
-              icon="person-add"
-              variant="coral"
-              onPress={() => {
-                setPickerOpen(false);
-                setAddPatientOpen(true);
-              }}
-              style={{ marginVertical: 10 }}
-            />
-
-            {patientsLoading ? (
-              <ActivityIndicator color={COLORS.primaryContainer} style={{ marginVertical: 20 }} />
-            ) : (
-              <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
-                {filteredPatients.length === 0 ? (
-                  <Text style={styles.emptyPickText}>{t(lang, 'noPatients')}</Text>
-                ) : (
-                  filteredPatients.map((pt) => {
-                    const isPicked = selectedPatient?.id === pt.id;
-                    return (
-                      <ScaleButton
-                        key={pt.id}
-                        style={[styles.pickRow, isPicked && styles.pickRowActive]}
-                        onPress={() => {
-                          setSelectedPatient(pt);
-                          if (pt.body_area) setBodyArea(pt.body_area);
-                          setPickerOpen(false);
-                        }}
-                      >
-                        <View style={styles.pickAvatar}>
-                          <Text style={styles.pickAvatarText}>{(pt.full_name || 'P').slice(0, 2).toUpperCase()}</Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.pickName}>{pt.full_name}</Text>
-                          <Text style={styles.pickMeta}>{(pt.body_area || 'general').toUpperCase()}</Text>
-                        </View>
-                        {isPicked ? <Ionicons name="checkmark-circle" size={22} color={COLORS.primaryContainer} /> : null}
-                      </ScaleButton>
-                    );
-                  })
-                )}
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
+      <PatientPickerModal
+        visible={pickerOpen}
+        lang={lang}
+        isUr={isUr}
+        bottomInset={insets.bottom}
+        pickerSearch={pickerSearch}
+        patientsLoading={patientsLoading}
+        filteredPatients={filteredPatients}
+        selectedPatient={selectedPatient}
+        onChangeSearch={setPickerSearch}
+        onAddNew={() => {
+          setPickerOpen(false);
+          setAddPatientOpen(true);
+        }}
+        onSelectPatient={(pt) => {
+          setSelectedPatient(pt);
+          if (pt.body_area) setBodyArea(pt.body_area);
+          setPickerOpen(false);
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
 
       <PatientFormModal
         visible={addPatientOpen}
@@ -420,11 +326,172 @@ export default function RecordScreen({
         onSaved={(newPt) => {
           setSelectedPatient(newPt);
           if (newPt?.body_area) setBodyArea(newPt.body_area);
-          fetchPatientChoices();
+          fetchPatientChoices().catch(() => {});
           onPatientsChanged?.();
         }}
       />
     </>
+  );
+}
+
+function ExerciseLibraryModal({
+  visible,
+  isUr,
+  bottomInset,
+  libSearch,
+  libArea,
+  filteredExercises,
+  onChangeSearch,
+  onSelectArea,
+  onAddExercise,
+  onClose,
+}) {
+  return (
+    <Modal visible={visible} animationType="slide" transparent>
+      <View style={styles.modalBg}>
+        <View style={[styles.modalCard, { paddingBottom: Math.max(bottomInset + 16, 24) }]}>
+          <View style={styles.between}>
+            <Text style={styles.title}>{isUr ? 'ورزش لائبریری' : 'Clinical Exercises'}</Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <Ionicons name="close-circle" size={28} color={COLORS.muted} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.searchWrap}>
+            <Ionicons name="search" size={18} color={COLORS.muted} />
+            <TextInput
+              style={styles.searchInput}
+              value={libSearch}
+              onChangeText={onChangeSearch}
+              placeholder={isUr ? 'ورزش تلاش کریں...' : `Search ${EXERCISE_LIBRARY.length} clinical exercises...`}
+            />
+          </View>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10, maxHeight: 42 }}>
+            <ScaleButton
+              style={[styles.chip, libArea === 'all' && styles.chipActive]}
+              onPress={() => onSelectArea('all')}
+            >
+              <Text style={[styles.chipText, libArea === 'all' && { color: '#FFFFFF' }]}>
+                All ({EXERCISE_LIBRARY.length})
+              </Text>
+            </ScaleButton>
+            {BODY_AREAS.map(b => (
+              <ScaleButton
+                key={b.id}
+                style={[styles.chip, libArea === b.id && styles.chipActive]}
+                onPress={() => onSelectArea(b.id)}
+              >
+                <Text style={[styles.chipText, libArea === b.id && { color: '#FFFFFF' }]}>
+                  {isUr ? b.ur : b.en}
+                </Text>
+              </ScaleButton>
+            ))}
+          </ScrollView>
+
+          <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+            {filteredExercises.map(ex => (
+              <View key={ex.id} style={styles.libCard}>
+                <View style={styles.libTop}>
+                  <ExerciseMedia exercise={{ exercise_slug: ex.slug }} bodyArea={ex.area} size={64} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.libMeta}>
+                      {ex.area.toUpperCase()} · {ex.reps}×{ex.sets}
+                    </Text>
+                    <Text style={styles.libTitle}>{ex.title}</Text>
+                    <Text style={styles.libTitleUr}>{ex.title_ur}</Text>
+                  </View>
+                  <ScaleButton style={styles.addChipBtn} onPress={() => onAddExercise(ex)}>
+                    <Ionicons name="add-circle" size={18} color={COLORS.primaryContainer} />
+                    <Text style={styles.addChipText}>Add</Text>
+                  </ScaleButton>
+                </View>
+                <Text style={styles.libDesc}>{ex.desc}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function PatientPickerModal({
+  visible,
+  lang,
+  isUr,
+  bottomInset,
+  pickerSearch,
+  patientsLoading,
+  filteredPatients,
+  selectedPatient,
+  onChangeSearch,
+  onAddNew,
+  onSelectPatient,
+  onClose,
+}) {
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={styles.modalBg}>
+        <View style={[styles.modalCard, { paddingBottom: Math.max(bottomInset + 16, 24) }]}>
+          <View style={[styles.between, isUr && styles.rowReverse]}>
+            <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'pickPatient')}</Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <Ionicons name="close-circle" size={28} color={COLORS.muted} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.searchWrap}>
+            <Ionicons name="search" size={18} color={COLORS.muted} />
+            <TextInput
+              style={[styles.searchInput, isUr && { textAlign: 'right' }]}
+              value={pickerSearch}
+              onChangeText={onChangeSearch}
+              placeholder={t(lang, 'searchPatients')}
+              placeholderTextColor={COLORS.muted}
+            />
+          </View>
+
+          <PrimaryButton
+            title={t(lang, 'addNewPatientOption')}
+            icon="person-add"
+            variant="coral"
+            onPress={onAddNew}
+            style={{ marginVertical: 10 }}
+          />
+
+          {patientsLoading ? (
+            <ActivityIndicator color={COLORS.primaryContainer} style={{ marginVertical: 20 }} />
+          ) : (
+            <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+              {filteredPatients.length === 0 ? (
+                <Text style={styles.emptyPickText}>{t(lang, 'noPatients')}</Text>
+              ) : (
+                filteredPatients.map((pt) => {
+                  const isPicked = selectedPatient?.id === pt.id;
+                  return (
+                    <ScaleButton
+                      key={pt.id}
+                      style={[styles.pickRow, isPicked && styles.pickRowActive]}
+                      onPress={() => onSelectPatient(pt)}
+                    >
+                      <View style={styles.pickAvatar}>
+                        <Text style={styles.pickAvatarText}>{(pt.full_name || 'P').slice(0, 2).toUpperCase()}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.pickName}>{pt.full_name}</Text>
+                        <Text style={styles.pickMeta}>{(pt.body_area || 'general').toUpperCase()}</Text>
+                      </View>
+                      {isPicked ? <Ionicons name="checkmark-circle" size={22} color={COLORS.primaryContainer} /> : null}
+                    </ScaleButton>
+                  );
+                })
+              )}
+            </ScrollView>
+          )}
+        </View>
+      </View>
+    </Modal>
   );
 }
 

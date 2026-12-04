@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -72,6 +72,11 @@ export default function ProfileScreen({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const onProfileUpdatedRef = useRef(onProfileUpdated);
+
+  useEffect(() => {
+    onProfileUpdatedRef.current = onProfileUpdated;
+  }, [onProfileUpdated]);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -87,13 +92,13 @@ export default function ProfileScreen({
       setRegNumber(prof.registration_number || '');
       setDefaultPlanLang(prof.default_language || 'en');
       setWhatsappTemplate(prof.whatsapp_template || DEFAULT_WHATSAPP_TEMPLATE);
-      onProfileUpdated?.(prof);
+      onProfileUpdatedRef.current?.(prof);
     } catch (e) {
       setErrorMsg(e);
     } finally {
       setLoading(false);
     }
-  }, [session?.user?.user_metadata?.full_name, onProfileUpdated]);
+  }, [session?.user?.user_metadata?.full_name]);
 
   useEffect(() => {
     loadProfile();
@@ -302,7 +307,7 @@ export default function ProfileScreen({
               style={[styles.langPill, defaultPlanLang === 'en' && styles.langPillActive]}
               onPress={() => setDefaultPlanLang('en')}
             >
-              <Text style={[styles.langPillText, defaultPlanLang === 'en' && styles.langPillTextActive]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.langPillText, defaultPlanLang === 'en' && styles.langPillTextActive]}>
                 English + اردو
               </Text>
             </ScaleButton>
@@ -310,8 +315,8 @@ export default function ProfileScreen({
               style={[styles.langPill, defaultPlanLang === 'ur' && styles.langPillActive]}
               onPress={() => setDefaultPlanLang('ur')}
             >
-              <Text style={[styles.langPillText, defaultPlanLang === 'ur' && styles.langPillTextActive]}>
-                اردو بنیادی (Urdu)
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.langPillText, defaultPlanLang === 'ur' && styles.langPillTextActive]}>
+                Urdu (اردو)
               </Text>
             </ScaleButton>
           </View>
