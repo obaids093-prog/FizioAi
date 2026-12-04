@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
@@ -66,12 +66,13 @@ export default function OnboardingView({ lang = 'en', onToggleLang, onFinish }) 
     <GradientBackground>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.bgMint} />
 
-      <View
-        style={[
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
           styles.wrap,
           {
-            paddingTop: insets.top + 12,
-            paddingBottom: Math.max(insets.bottom, 16) + 16,
+            paddingTop: Math.max(insets.top, 10) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 20,
           },
         ]}
       >
@@ -208,16 +209,20 @@ export default function OnboardingView({ lang = 'en', onToggleLang, onFinish }) 
             </ScaleButton>
           </View>
         </View>
-      </View>
+      </ScrollView>
     </GradientBackground>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    flex: 1,
+    flexGrow: 1,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     paddingHorizontal: 20,
     justifyContent: 'space-between',
+    gap: 16,
   },
   topRow: {
     flexDirection: 'row',

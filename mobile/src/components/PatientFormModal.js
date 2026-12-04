@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -98,8 +100,11 @@ export default function PatientFormModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.modalBg}>
-        <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+      <KeyboardAvoidingView
+        style={styles.modalBg}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
           <View style={[styles.between, isUr && styles.rowReverse]}>
             <Text style={[styles.title, isUr && styles.urdu]}>
               {isEdit ? t(lang, 'editPatient') : t(lang, 'addPatient').replace('+ ', '')}
@@ -188,7 +193,7 @@ export default function PatientFormModal({
           />
           {saving ? <ActivityIndicator size="small" color={COLORS.primaryContainer} style={{ marginTop: 8 }} /> : null}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

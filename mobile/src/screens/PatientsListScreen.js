@@ -290,7 +290,7 @@ export default function PatientsListScreen({
       </ScrollView>
 
       {undoPatient ? (
-        <View style={[styles.snackbar, { bottom: insets.bottom + 84 }]}>
+        <View style={[styles.snackbar, { bottom: Math.max(insets.bottom, 12) + 104 }]}>
           <Text style={styles.snackbarText} numberOfLines={1}>
             {t(lang, 'patientArchivedMsg')} ({undoPatient.full_name})
           </Text>

@@ -216,7 +216,7 @@ export default function PlanReviewScreen({
   const isApproved = draft.status === 'approved';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }} showsVerticalScrollIndicator={false}>
       {onBack ? (
         <ScaleButton style={styles.backPill} onPress={onBack}>
           <Ionicons name={isUr ? 'arrow-forward' : 'arrow-back'} size={18} color={COLORS.text} />

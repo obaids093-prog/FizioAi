@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -356,7 +358,10 @@ export default function PatientDetailScreen({
       />
 
       <Modal visible={deleteModalOpen} transparent animationType="fade" onRequestClose={() => setDeleteModalOpen(false)}>
-        <View style={styles.modalBg}>
+        <KeyboardAvoidingView
+          style={[styles.modalBg, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.confirmCard}>
             <Ionicons name="warning" size={36} color={COLORS.errorText} style={{ alignSelf: 'center', marginBottom: 8 }} />
             <Text style={[styles.confirmTitle, isUr && styles.urdu]}>{t(lang, 'deleteForeverTitle')}</Text>
@@ -386,7 +391,7 @@ export default function PatientDetailScreen({
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );

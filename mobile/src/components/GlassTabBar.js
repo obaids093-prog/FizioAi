@@ -13,7 +13,7 @@ export default function GlassTabBar({ tabs, activeTabId, onTabPress, bottomInset
   const orderedTabs = isRtl ? [...tabs].reverse() : tabs;
 
   return (
-    <View style={[styles.wrap, { bottom: Math.max(bottomInset, 10) + 8 }]}>
+    <View style={[styles.wrap, { bottom: Math.max(bottomInset, 12) + 8 }]}>
       <View style={styles.innerFrame}>
         <GlassCard variant="pill" intensity={44} radius={34} style={styles.barShadow} contentStyle={styles.barRow}>
           {orderedTabs.map((item) => {

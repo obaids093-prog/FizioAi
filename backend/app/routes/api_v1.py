@@ -27,10 +27,23 @@ CREATED_AT_DESC = "created_at.desc"
 SORT_ORDER_ASC = "sort_order.asc"
 
 DEFAULT_WHATSAPP_TEMPLATE = (
-    "Assalam-o-Alaikum {patient_name}, here is your FizioAI home exercise plan:\n"
+    "Assalam-o-Alaikum {patient_name}, here is your FizioAI home exercise plan:\n\n"
     "{url}\n\n"
     "Note: {precautions}"
 )
+
+
+def _normalize_profile(prof: dict) -> dict:
+    tmpl = prof.get("whatsapp_template")
+    if isinstance(tmpl, str):
+        fixed = tmpl.replace("\\n", "\n").strip()
+        # Ensure {url} is separated from surrounding text by newlines so WhatsApp keeps full domain clickable
+        if "{url}" in fixed:
+            fixed = fixed.replace(":{url}", ":\n\n{url}")
+        prof["whatsapp_template"] = fixed or DEFAULT_WHATSAPP_TEMPLATE
+    else:
+        prof["whatsapp_template"] = DEFAULT_WHATSAPP_TEMPLATE
+    return prof
 
 ALLOWED_AUDIO_MIMES = {
     "audio/mp4",
@@ -168,9 +181,14 @@ def _build_patient_card(pt: dict, plans: list, all_exercises: list, today_comple
 def _ensure_physio_profile(user_id: str) -> dict:
     rows = db.select("profiles", {"id": f"eq.{user_id}", "select": "*"})
     if rows:
-        return rows[0]
-    inserted = db.insert("profiles", {"id": user_id, "role": "physio", "full_name": ""})
-    return inserted[0] if inserted else {"id": user_id, "role": "physio", "full_name": ""}
+        return _normalize_profile(rows[0])
+    inserted = db.insert(
+        "profiles",
+        {"id": user_id, "role": "physio", "full_name": "", "whatsapp_template": DEFAULT_WHATSAPP_TEMPLATE},
+    )
+    return _normalize_profile(
+        inserted[0] if inserted else {"id": user_id, "role": "physio", "full_name": "", "whatsapp_template": DEFAULT_WHATSAPP_TEMPLATE}
+    )
 
 
 def _delete_plan_cascade(plan_id: str, physio_id: str) -> bool:
@@ -459,13 +477,16 @@ def update_profile():
         if val is not None:
             patch[field] = val
 
+    if "whatsapp_template" in patch and isinstance(patch["whatsapp_template"], str):
+        patch["whatsapp_template"] = patch["whatsapp_template"].replace("\\n", "\n").strip()
+
     if not patch:
         return jsonify({"error": "No profile fields supplied to update."}), 400
 
     try:
         _ensure_physio_profile(g.user_id)
         updated = db.update("profiles", {"id": f"eq.{g.user_id}"}, patch)
-        prof = updated[0] if updated else {}
+        prof = _normalize_profile(updated[0] if updated else {})
         prof["email"] = g.user_email or ""
         return jsonify({"profile": prof})
     except DatabaseError as exc:

@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -376,7 +378,10 @@ export default function ProfileScreen({
 
       {/* Change Password Modal */}
       <Modal visible={pwdModalOpen} transparent animationType="fade" onRequestClose={() => setPwdModalOpen(false)}>
-        <View style={styles.modalBg}>
+        <KeyboardAvoidingView
+          style={[styles.modalBg, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{t(lang, 'changePassword')}</Text>
             <TextInput
@@ -385,7 +390,7 @@ export default function ProfileScreen({
               value={newPassword}
               onChangeText={setNewPassword}
               placeholder={t(lang, 'newPassword')}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor="#7B9598"
             />
             <TextInput
               style={[styles.input, { marginTop: 10, marginBottom: 14 }]}
@@ -393,7 +398,7 @@ export default function ProfileScreen({
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               placeholder={t(lang, 'confirmPassword')}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor="#7B9598"
             />
             <View style={styles.rowGap}>
               <PrimaryButton title={t(lang, 'back')} variant="glass" onPress={() => setPwdModalOpen(false)} style={{ flex: 1 }} />
@@ -406,12 +411,12 @@ export default function ProfileScreen({
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Privacy Policy Modal */}
       <Modal visible={privacyOpen} transparent animationType="slide" onRequestClose={() => setPrivacyOpen(false)}>
-        <View style={styles.modalBg}>
+        <View style={[styles.modalBg, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{t(lang, 'privacyPolicy')}</Text>
             <ScrollView style={{ maxHeight: 320, marginVertical: 12 }}>
@@ -430,7 +435,10 @@ export default function ProfileScreen({
 
       {/* Delete Account Modal */}
       <Modal visible={deleteOpen} transparent animationType="fade" onRequestClose={() => setDeleteOpen(false)}>
-        <View style={styles.modalBg}>
+        <KeyboardAvoidingView
+          style={[styles.modalBg, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <Ionicons name="warning" size={34} color={COLORS.errorText} style={{ alignSelf: 'center', marginBottom: 6 }} />
             <Text style={[styles.modalTitle, { color: COLORS.errorText, textAlign: 'center' }]}>{t(lang, 'deleteAccount')}</Text>
@@ -442,7 +450,7 @@ export default function ProfileScreen({
               onChangeText={setDeleteConfirmInput}
               autoCapitalize="characters"
               placeholder="DELETE"
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor="#7B9598"
             />
             <View style={styles.rowGap}>
               <PrimaryButton title={t(lang, 'back')} variant="glass" onPress={() => setDeleteOpen(false)} style={{ flex: 1 }} />
@@ -456,7 +464,7 @@ export default function ProfileScreen({
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );

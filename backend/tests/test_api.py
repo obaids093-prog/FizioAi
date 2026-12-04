@@ -514,3 +514,14 @@ def test_cors_headers_on_errors_and_migration_error(monkeypatch):
     assert mig_res.status_code == 503
     assert mig_res.get_json()["code"] == "DB_MIGRATION_REQUIRED"
     assert mig_res.headers.get("Access-Control-Allow-Origin") == "http://localhost:8081"
+
+
+def test_whatsapp_template_newline_normalization():
+    from app.routes.api_v1 import _normalize_profile
+
+    prof = _normalize_profile({
+        "id": "p1",
+        "whatsapp_template": "Assalam-o-Alaikum {patient_name}, plan:\\n{url}\\n\\nNote: {precautions}",
+    })
+    assert "\\n" not in prof["whatsapp_template"]
+    assert "\n{url}\n\nNote:" in prof["whatsapp_template"]

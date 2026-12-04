@@ -9,7 +9,12 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS registration_number TEXT NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS default_language TEXT NOT NULL DEFAULT 'ur' CHECK (default_language IN ('en', 'ur')),
-  ADD COLUMN IF NOT EXISTS whatsapp_template TEXT NOT NULL DEFAULT 'Assalam-o-Alaikum {patient_name}, here is your FizioAI home exercise plan:\n{url}\n\nNote: {precautions}';
+  ADD COLUMN IF NOT EXISTS whatsapp_template TEXT NOT NULL DEFAULT E'Assalam-o-Alaikum {patient_name}, here is your FizioAI home exercise plan:\n\n{url}\n\nNote: {precautions}';
+
+-- Repair any existing rows that stored literal backslash-n characters from earlier runs
+UPDATE public.profiles
+SET whatsapp_template = replace(whatsapp_template, '\n', chr(10))
+WHERE whatsapp_template LIKE '%\n%';
 
 -- 2. Extend patients with age, phone, notes, and soft archive timestamp
 ALTER TABLE public.patients
