@@ -146,11 +146,30 @@ export default function SplashView({
         </View>
 
         <Animated.View style={[styles.textWrap, { opacity: textOpacity, transform: [{ translateY: textSlide }] }]}>
-          <Text style={[styles.brandTitle, !fontsLoaded && styles.fallbackBold]}>
+          <Text
+            key={fontsLoaded ? 'brand-loaded' : 'brand-wait'}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            style={[styles.brandTitle, !fontsLoaded && styles.fallbackBold]}
+          >
             Fizio<Text style={styles.brandAccent}>AI</Text>
           </Text>
-          <Text style={[styles.urduTagline, !fontsLoaded && styles.fallbackUrdu]}>آپ کی آواز، مریض کی شفا</Text>
-          <Text style={[styles.enTagline, !fontsLoaded && styles.fallbackSemi]}>Your voice, your patient&apos;s recovery</Text>
+          <Text
+            key={fontsLoaded ? 'ur-loaded' : 'ur-wait'}
+            style={[styles.urduTagline, !fontsLoaded && styles.fallbackUrdu]}
+          >
+            آپ کی آواز، مریض کی شفا
+          </Text>
+          <Text
+            key={fontsLoaded ? 'en-loaded' : 'en-wait'}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+            style={[styles.enTagline, !fontsLoaded && styles.fallbackSemi]}
+          >
+            Your voice, your patient&apos;s recovery
+          </Text>
         </Animated.View>
       </View>
 
@@ -167,7 +186,13 @@ export default function SplashView({
           <View style={styles.track}>
             <Animated.View style={[styles.trackFill, { width: barWidth }]} />
           </View>
-          <Text numberOfLines={2} style={[styles.footerLabel, !fontsLoaded && styles.fallbackSemi]}>{statusText}</Text>
+          <Text
+            key={fontsLoaded ? 'status-loaded' : 'status-wait'}
+            numberOfLines={2}
+            style={[styles.footerLabel, !fontsLoaded && styles.fallbackSemi]}
+          >
+            {statusText}
+          </Text>
         </GlassCard>
       </Animated.View>
     </GradientBackground>
@@ -226,21 +251,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   textWrap: {
+    width: '100%',
     alignItems: 'center',
     marginTop: 22,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
   },
   brandTitle: {
+    width: '100%',
+    textAlign: 'center',
     fontFamily: FONTS.extraBold,
     fontSize: 36,
     letterSpacing: 0,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     color: COLORS.text,
   },
   brandAccent: {
     color: COLORS.primary,
   },
   urduTagline: {
+    width: '100%',
     fontFamily: FONTS.urduBold,
     fontSize: 21,
     lineHeight: 54,
@@ -251,9 +280,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   enTagline: {
+    width: '100%',
     fontFamily: FONTS.semiBold,
     fontSize: 15,
     lineHeight: 22,
+    paddingHorizontal: 8,
     color: COLORS.muted,
     marginTop: 2,
     textAlign: 'center',
@@ -279,6 +310,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
   },
   footerLabel: {
+    width: '100%',
     fontFamily: FONTS.semiBold,
     fontSize: 12,
     lineHeight: 18,
