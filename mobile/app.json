@@ -12,7 +12,14 @@
       "backgroundColor": "#D9F3EE"
     },
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.fizioai.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "FizioAI uses the microphone so physiotherapists can record exercise instructions for patient care plans.",
+        "NSPhotoLibraryUsageDescription": "FizioAI accesses your photo library so you can select and upload a profile picture.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.fizioai.app",
