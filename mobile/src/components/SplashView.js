@@ -8,16 +8,17 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { COLORS, FONTS } from '../theme';
+import GradientBackground from './GradientBackground';
+import GlassCard from './GlassCard';
 
 /**
- * Splash screen matching the Stitch design:
- * - Vertical blue gradient (#1E3FAE -> #122A7A)
- * - Concentric faint light-blue ripple circles
- * - 120x120 white rounded-square icon card with #1E3FAE spine logo
- * - Gentle fade + scale-in animation
- * - Real progress bar tied to app startup steps
+ * Splash screen matching the Airy Mint & Peach Glassmorphism Stitch design:
+ * - Diagonal mint (#BDE8DC) to warm peach (#FFC4A8) gradient with soft 3D orbs
+ * - Concentric frosted halo rings
+ * - 118x118 frosted glass icon card with teal (#1F8F7E) spine & coral (#FF7F61) arc
+ * - Real progress bar tied to app startup steps + safe area insets
  */
 export default function SplashView({
   progress = 0,
@@ -25,7 +26,7 @@ export default function SplashView({
 }) {
   const insets = useSafeAreaInsets();
 
-  const logoScale = useRef(new Animated.Value(0.82)).current;
+  const logoScale = useRef(new Animated.Value(0.84)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
   const textSlide = useRef(new Animated.Value(12)).current;
@@ -42,66 +43,46 @@ export default function SplashView({
     Animated.parallel([
       Animated.timing(logoOpacity, {
         toValue: 1,
-        duration: 550,
+        duration: 520,
         easing: Easing.out(Easing.ease),
         useNativeDriver: true,
       }),
       Animated.timing(logoScale, {
         toValue: 1,
-        duration: 600,
+        duration: 580,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.sequence([
         Animated.delay(80),
         Animated.parallel([
-          Animated.timing(ringScale3, {
-            toValue: 1,
-            duration: 550,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(ringOp3, { toValue: 1, duration: 450, useNativeDriver: true }),
+          Animated.timing(ringScale3, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(ringOp3, { toValue: 1, duration: 420, useNativeDriver: true }),
         ]),
       ]),
       Animated.sequence([
         Animated.delay(150),
         Animated.parallel([
-          Animated.timing(ringScale2, {
-            toValue: 1,
-            duration: 550,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(ringOp2, { toValue: 1, duration: 450, useNativeDriver: true }),
+          Animated.timing(ringScale2, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(ringOp2, { toValue: 1, duration: 420, useNativeDriver: true }),
         ]),
       ]),
       Animated.sequence([
         Animated.delay(220),
         Animated.parallel([
-          Animated.timing(ringScale1, {
-            toValue: 1,
-            duration: 550,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(ringOp1, { toValue: 1, duration: 450, useNativeDriver: true }),
+          Animated.timing(ringScale1, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(ringOp1, { toValue: 1, duration: 420, useNativeDriver: true }),
         ]),
       ]),
       Animated.sequence([
-        Animated.delay(220),
+        Animated.delay(200),
         Animated.parallel([
           Animated.timing(textOpacity, { toValue: 1, duration: 450, useNativeDriver: true }),
-          Animated.timing(textSlide, {
-            toValue: 0,
-            duration: 450,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
+          Animated.timing(textSlide, { toValue: 0, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
         ]),
       ]),
       Animated.sequence([
-        Animated.delay(300),
+        Animated.delay(280),
         Animated.timing(footerOpacity, { toValue: 1, duration: 350, useNativeDriver: true }),
       ]),
     ]).start();
@@ -135,212 +116,167 @@ export default function SplashView({
   });
 
   return (
-    <View style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E3FAE" />
+    <GradientBackground>
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.bgMint} />
 
-      {/* Vertical gradient matching Stitch design: #1E3FAE -> #122A7A */}
-      <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs>
-          <LinearGradient id="splashBgGrad" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#1E3FAE" />
-            <Stop offset="1" stopColor="#122A7A" />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#splashBgGrad)" />
-      </Svg>
+      <View style={{ height: insets.top + 40 }} />
 
-      {/* Top spacer to position logo slightly above vertical center */}
-      <View style={{ height: insets.top + 48 }} />
-
-      {/* Centerpiece */}
       <View style={styles.center}>
         <View style={styles.ringWrap}>
-          <Animated.View
-            style={[
-              styles.ring,
-              styles.ringOuter,
-              { transform: [{ scale: ringScale1 }], opacity: ringOp1 },
-            ]}
-          />
-          <Animated.View
-            style={[
-              styles.ring,
-              styles.ringMid,
-              { transform: [{ scale: ringScale2 }], opacity: ringOp2 },
-            ]}
-          />
-          <Animated.View
-            style={[
-              styles.ring,
-              styles.ringInner,
-              { transform: [{ scale: ringScale3 }], opacity: ringOp3 },
-            ]}
-          />
+          <Animated.View style={[styles.ring, styles.ringOuter, { transform: [{ scale: ringScale1 }], opacity: ringOp1 }]} />
+          <Animated.View style={[styles.ring, styles.ringMid, { transform: [{ scale: ringScale2 }], opacity: ringOp2 }]} />
+          <Animated.View style={[styles.ring, styles.ringInner, { transform: [{ scale: ringScale3 }], opacity: ringOp3 }]} />
 
-          {/* 120x120 white rounded square with #1E3FAE abstract spine logo */}
-          <Animated.View
-            style={[
-              styles.iconBox,
-              {
-                transform: [{ scale: logoScale }],
-                opacity: logoOpacity,
-              },
-            ]}
-          >
-            <Svg width={72} height={72} viewBox="0 0 72 72" fill="none">
-              <Circle cx="27" cy="18" r="7" fill="#1E3FAE" />
-              <Circle cx="23" cy="36" r="8" fill="#1E3FAE" />
-              <Circle cx="27" cy="54" r="7" fill="#1E3FAE" />
-              <Path
-                d="M44 15C55 25 55 47 44 57"
-                stroke="#1E3FAE"
-                strokeWidth="7"
-                strokeLinecap="round"
-              />
-            </Svg>
+          <Animated.View style={{ transform: [{ scale: logoScale }], opacity: logoOpacity }}>
+            <GlassCard variant="elevated" intensity={46} radius={32} style={styles.iconBoxShadow} contentStyle={styles.iconBox}>
+              <Svg width={72} height={72} viewBox="0 0 72 72" fill="none">
+                <Circle cx="26" cy="18" r="7" fill={COLORS.primary} />
+                <Circle cx="26" cy="36" r="7" fill={COLORS.primary} />
+                <Circle cx="26" cy="54" r="7" fill={COLORS.primary} />
+                <Path
+                  d="M44 16C54 25 54 47 44 56"
+                  stroke={COLORS.coral}
+                  strokeWidth="7.5"
+                  strokeLinecap="round"
+                />
+              </Svg>
+            </GlassCard>
           </Animated.View>
         </View>
 
-        <Animated.View
-          style={[
-            styles.textWrap,
-            {
-              opacity: textOpacity,
-              transform: [{ translateY: textSlide }],
-            },
-          ]}
-        >
-          <Text style={styles.brandTitle}>FizioAI</Text>
+        <Animated.View style={[styles.textWrap, { opacity: textOpacity, transform: [{ translateY: textSlide }] }]}>
+          <Text style={styles.brandTitle}>
+            Fizio<Text style={styles.brandAccent}>AI</Text>
+          </Text>
           <Text style={styles.urduTagline}>آپ کی آواز، مریض کی شفا</Text>
           <Text style={styles.enTagline}>Your voice, your patient&apos;s recovery</Text>
         </Animated.View>
       </View>
 
-      {/* Footer with real progress bar + safe area bottom padding */}
       <Animated.View
         style={[
           styles.footer,
-          { opacity: footerOpacity, paddingBottom: Math.max(insets.bottom, 16) + 32 },
+          {
+            paddingBottom: Math.max(insets.bottom, 20) + 20,
+            opacity: footerOpacity,
+          },
         ]}
       >
-        <View style={styles.progressTrack}>
-          <Animated.View style={[styles.progressFill, { width: barWidth }]} />
-        </View>
-
-        <Text style={styles.statusLabel}>{statusText}</Text>
-        <Text style={styles.disclaimer}>
-          Reviewed by physiotherapists, not a medical diagnosis
-        </Text>
+        <GlassCard variant="pill" radius={24} contentStyle={styles.footerCard}>
+          <View style={styles.track}>
+            <Animated.View style={[styles.trackFill, { width: barWidth }]} />
+          </View>
+          <Text style={styles.footerLabel}>{statusText}</Text>
+        </GlassCard>
       </Animated.View>
-    </View>
+    </GradientBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#1E3FAE',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-  },
   center: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 24,
   },
   ringWrap: {
-    width: 340,
-    height: 220,
+    width: 260,
+    height: 260,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
   },
   ring: {
     position: 'absolute',
-    borderRadius: 9999,
-    borderWidth: 1,
+    borderWidth: 1.5,
   },
   ringOuter: {
-    width: 340,
-    height: 340,
-    borderColor: 'rgba(220, 230, 250, 0.08)',
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    borderColor: 'rgba(255, 255, 255, 0.50)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
   },
   ringMid: {
-    width: 256,
-    height: 256,
-    borderColor: 'rgba(220, 230, 250, 0.14)',
+    width: 204,
+    height: 204,
+    borderRadius: 102,
+    borderColor: 'rgba(31, 143, 126, 0.18)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
   },
   ringInner: {
-    width: 180,
-    height: 180,
-    borderColor: 'rgba(220, 230, 250, 0.18)',
-    backgroundColor: 'rgba(220, 230, 250, 0.08)',
+    width: 152,
+    height: 152,
+    borderRadius: 76,
+    borderColor: 'rgba(255, 127, 97, 0.22)',
+    backgroundColor: 'rgba(255, 255, 255, 0.32)',
+  },
+  iconBoxShadow: {
+    shadowColor: COLORS.shadow,
+    shadowOpacity: 0.12,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
   },
   iconBox: {
-    width: 120,
-    height: 120,
-    borderRadius: 32,
-    backgroundColor: '#FFFFFF',
+    width: 118,
+    height: 118,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#FFFFFF',
-    shadowOpacity: 0.28,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 18,
   },
   textWrap: {
     alignItems: 'center',
-    gap: 8,
+    marginTop: 22,
   },
   brandTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 40,
-    lineHeight: 48,
-    color: '#FFFFFF',
-    letterSpacing: -0.6,
+    fontFamily: FONTS.extraBold,
+    fontSize: 38,
+    letterSpacing: -0.8,
+    color: COLORS.text,
+  },
+  brandAccent: {
+    color: COLORS.primary,
   },
   urduTagline: {
     fontFamily: FONTS.urduBold,
     fontSize: 22,
-    lineHeight: 46,
-    color: '#FFFFFF',
+    lineHeight: 42,
+    color: COLORS.primaryContainer,
+    marginTop: 6,
+    textAlign: 'center',
   },
   enTagline: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    lineHeight: 22,
-    color: COLORS.primaryTint,
+    fontFamily: FONTS.semiBold,
+    fontSize: 15,
+    color: COLORS.muted,
+    marginTop: 4,
+    textAlign: 'center',
   },
   footer: {
-    width: '100%',
+    paddingHorizontal: 36,
+  },
+  footerCard: {
+    paddingVertical: 14,
+    paddingHorizontal: 18,
     alignItems: 'center',
   },
-  progressTrack: {
-    width: 200,
-    height: 4,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(220, 230, 250, 0.25)',
+  track: {
+    width: '100%',
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(31, 143, 126, 0.16)',
     overflow: 'hidden',
-    marginBottom: 12,
   },
-  progressFill: {
+  trackFill: {
     height: '100%',
-    borderRadius: 9999,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    backgroundColor: COLORS.primary,
   },
-  statusLabel: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: COLORS.primaryTint,
-    marginBottom: 16,
-  },
-  disclaimer: {
-    fontFamily: FONTS.regular,
-    fontSize: 11,
-    lineHeight: 16,
-    color: COLORS.primaryTint,
-    textAlign: 'center',
+  footerLabel: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    color: COLORS.muted,
+    marginTop: 8,
+    letterSpacing: 0.3,
   },
 });

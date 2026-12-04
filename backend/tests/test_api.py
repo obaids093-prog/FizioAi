@@ -273,3 +273,244 @@ def test_gemini_flash_lite_fallback(monkeypatch):
     result = gemini_service._call_gemini([{"text": "hello"}])
     assert result == '{"ok": true}'
     assert any("gemini-2.5-flash-lite" in u for u in called_urls)
+
+
+def test_patient_plan_profile_crud_and_isolation(client, monkeypatch):
+    store = {"profiles": [], "patients": [], "plans": [], "plan_exercises": [], "share_links": [], "completions": []}
+    deleted_auth_users = []
+
+    class FakeDB:
+        def select(self, table, params=None):
+            rows = list(store[table])
+            for k, v in (params or {}).items():
+                if k in ("select", "order", "limit"):
+                    continue
+                if isinstance(v, str) and v.startswith("eq."):
+                    val = v[3:]
+                    rows = [r for r in rows if str(r.get(k)) == val]
+                elif isinstance(v, str) and v.startswith("gte."):
+                    val = v[4:]
+                    rows = [r for r in rows if str(r.get(k) or "") >= val]
+                elif isinstance(v, str) and v.startswith("in.("):
+                    vals = set(v[4:-1].split(","))
+                    rows = [r for r in rows if str(r.get(k)) in vals]
+            return rows
+
+        def insert(self, table, payload):
+            items = payload if isinstance(payload, list) else [payload]
+            out = []
+            for idx, item in enumerate(items):
+                rec = dict(item)
+                rec.setdefault("id", f"{table}-{len(store[table]) + idx + 1}-0000000000")
+                store[table].append(rec)
+                out.append(rec)
+            return out
+
+        def update(self, table, filters, payload):
+            matched = self.select(table, filters)
+            for r in matched:
+                r.update(payload)
+            return matched
+
+        def upsert(self, table, payload, on_conflict):
+            return self.insert(table, payload)
+
+        def delete(self, table, filters):
+            matched = self.select(table, filters)
+            for r in matched:
+                store[table].remove(r)
+            return matched
+
+        def upload_public_object(self, bucket, object_path, file_bytes, mime_type):
+            return f"https://example.supabase.co/storage/v1/object/public/{bucket}/{object_path}"
+
+        def delete_auth_user(self, user_id):
+            deleted_auth_users.append(user_id)
+
+    from app.routes import api_v1 as routes_mod
+    monkeypatch.setattr(routes_mod, "db", FakeDB())
+
+    h1 = {"Authorization": f"Bearer {make_token(user_id='physio-1', role='physio')}"}
+    h2 = {"Authorization": f"Bearer {make_token(user_id='physio-2', role='physio')}"}
+
+    # 1. Create two patients under physio-1
+    r1 = client.post("/api/v1/patients", headers=h1, json={
+        "full_name": "Bilal Ahmed",
+        "age": 48,
+        "phone": "03001234567",
+        "body_area": "knee",
+        "notes": "Post-op week 2",
+    })
+    assert r1.status_code == 201
+    p1 = r1.get_json()["patient"]
+    assert p1["plans_count"] == 0
+    assert p1["latest_plan_status"] is None
+    assert p1["active_share_token"] is None
+
+    r2 = client.post("/api/v1/patients", headers=h1, json={"full_name": "Zainab Bibi", "body_area": "shoulder"})
+    assert r2.status_code == 201
+    p2_id = r2.get_json()["patient"]["id"]
+
+    # 2. Cross-physio isolation: physio-2 cannot view, edit, archive or delete physio-1's patient
+    assert client.get(f"/api/v1/patients/{p1['id']}", headers=h2).status_code == 404
+    assert client.patch(f"/api/v1/patients/{p1['id']}", headers=h2, json={"full_name": "Hacked"}).status_code == 404
+    assert client.post(f"/api/v1/patients/{p1['id']}/archive", headers=h2).status_code == 404
+    assert client.delete(f"/api/v1/patients/{p1['id']}", headers=h2).status_code == 404
+
+    # 3. Update patient, archive, undo restore
+    up = client.patch(f"/api/v1/patients/{p1['id']}", headers=h1, json={"age": 49, "notes": "Doing well"})
+    assert up.status_code == 200
+    assert up.get_json()["patient"]["age"] == 49
+
+    arch = client.post(f"/api/v1/patients/{p1['id']}/archive", headers=h1)
+    assert arch.status_code == 200
+    assert len(client.get("/api/v1/patients", headers=h1).get_json()["patients"]) == 1
+    assert len(client.get("/api/v1/patients?archived=true", headers=h1).get_json()["patients"]) == 1
+
+    rest = client.post(f"/api/v1/patients/{p1['id']}/restore", headers=h1)
+    assert rest.status_code == 200
+    assert len(client.get("/api/v1/patients", headers=h1).get_json()["patients"]) == 2
+
+    # 4. Seed plan + exercise -> approve -> share -> extend-share -> duplicate to Zainab
+    seeded = FakeDB().insert("plans", {
+        "physio_id": "physio-1",
+        "patient_id": p1["id"],
+        "body_area": "knee",
+        "original_instructions": "Heel slides 3x10",
+        "urdu_simple": "ایڑی سرکائیں",
+        "english_simple": "Slide heel slowly.",
+        "precautions_urdu": "درد میں روک دیں",
+        "precautions_english": "Stop if sharp pain",
+        "schedule": [{"day": "Day 1", "label": "Mon", "exercises": "Heel Slides", "duration": "10m"}],
+        "status": "approved",
+        "approved_at": "2026-12-01T00:00:00+00:00",
+    })[0]
+    FakeDB().insert("plan_exercises", {
+        "plan_id": seeded["id"],
+        "sort_order": 0,
+        "title": "Heel Slides",
+        "title_ur": "ایڑی سرکانا",
+        "steps_en": "Lie flat and bend knee.",
+        "steps_ur": "گھٹنا آہستہ موڑیں۔",
+        "sets": 3,
+        "reps": 10,
+        "hold_seconds": 5,
+        "time_of_day": "Morning",
+        "pain_warning_en": "Stop on sharp pain.",
+        "pain_warning_ur": "تیز درد پر رک جائیں۔",
+    })
+
+    # Verify progress reports real plans_count == 1 (fixing 0 plans bug)
+    prog = client.get("/api/v1/progress", headers=h1).get_json()
+    bilal_card = next(x for x in prog["patients"] if x["id"] == p1["id"])
+    assert bilal_card["plans_count"] == 1
+    assert bilal_card["latest_plan_status"] == "approved"
+
+    # Extend share creates/extends share link
+    ext = client.post(f"/api/v1/plans/{seeded['id']}/extend-share", headers=h1, json={"days": 14})
+    assert ext.status_code == 200
+    assert "token" in ext.get_json()
+
+    # Duplicate plan to p2_id
+    dup = client.post(f"/api/v1/plans/{seeded['id']}/duplicate", headers=h1, json={"target_patient_id": p2_id})
+    assert dup.status_code == 201
+    dup_plan = dup.get_json()["plan"]
+    assert dup_plan["status"] == "draft"
+    assert dup_plan["patient_name"] == "Zainab Bibi"
+    assert len(dup_plan["exercises"]) == 1
+
+    # Cross-physio isolation on duplicate & delete plan
+    assert client.post(f"/api/v1/plans/{seeded['id']}/duplicate", headers=h2, json={"target_patient_id": p2_id}).status_code == 404
+    assert client.delete(f"/api/v1/plans/{seeded['id']}", headers=h2).status_code == 404
+
+    # 5. Profile PATCH + Photo Upload
+    pr_upd = client.patch("/api/v1/profile", headers=h1, json={
+        "full_name": "Dr. Sana Tariq",
+        "clinic_name": "Lahore Rehab",
+        "specialization": "Orthopedic",
+        "registration_number": "PPTA-9012",
+        "default_language": "ur",
+        "whatsapp_template": "Hi {patient_name}: {url}",
+    })
+    assert pr_upd.status_code == 200
+    assert pr_upd.get_json()["profile"]["clinic_name"] == "Lahore Rehab"
+
+    photo_res = client.post(
+        "/api/v1/profile/photo",
+        headers=h1,
+        data={"photo": (io.BytesIO(b"\xff\xd8\xff\xe0fakejpg"), "avatar.jpg", "image/jpeg")},
+        content_type="multipart/form-data",
+    )
+    assert photo_res.status_code == 200
+    assert "avatars/physio-1/avatar.jpg" in photo_res.get_json()["avatar_url"]
+
+    # 6. Delete patient removes their plans & completions forever
+    del_pt = client.delete(f"/api/v1/patients/{p1['id']}", headers=h1)
+    assert del_pt.status_code == 200
+    assert len([p for p in store["plans"] if p["patient_id"] == p1["id"]]) == 0
+
+    # 7. Delete account cleans all data & deletes auth user
+    del_acc = client.delete("/api/v1/profile", headers=h1)
+    assert del_acc.status_code == 200
+    assert "physio-1" in deleted_auth_users
+    assert len(store["patients"]) == 0
+    assert len(store["plans"]) == 0
+
+
+def test_cors_headers_on_errors_and_migration_error(monkeypatch):
+    from app.config import Config
+    from app.services.db import MigrationRequiredError, db
+
+    monkeypatch.setattr(Config, "ALLOW_LOCALHOST_CORS", True)
+    monkeypatch.setattr(Config, "CORS_ORIGINS", ["https://patient-web-sand.vercel.app"])
+    app = create_app()
+    app.config["TESTING"] = True
+    client = app.test_client()
+
+    # Preflight OPTIONS for PATCH on localhost:19006 & localhost:8081 must succeed with PATCH allowed
+    for dev_origin in ("http://localhost:8081", "http://localhost:19006"):
+        pre = client.open(
+            "/api/v1/profile",
+            method="OPTIONS",
+            headers={
+                "Origin": dev_origin,
+                "Access-Control-Request-Method": "PATCH",
+                "Access-Control-Request-Headers": "Authorization,Content-Type",
+            },
+        )
+        assert pre.status_code in (200, 204)
+        assert pre.headers.get("Access-Control-Allow-Origin") == dev_origin
+        assert "PATCH" in (pre.headers.get("Access-Control-Allow-Methods") or "")
+
+    # Error responses (401 & 404) must still carry CORS headers for allowed origins
+    unauth = client.get("/api/v1/patients", headers={"Origin": "http://localhost:19006"})
+    assert unauth.status_code == 401
+    assert unauth.headers.get("Access-Control-Allow-Origin") == "http://localhost:19006"
+
+    not_found = client.get("/api/v1/does-not-exist", headers={"Origin": "https://patient-web-sand.vercel.app"})
+    assert not_found.status_code == 404
+    assert not_found.headers.get("Access-Control-Allow-Origin") == "https://patient-web-sand.vercel.app"
+
+    # Strict production blocks localhost when ALLOW_LOCALHOST_CORS is False at app startup
+    monkeypatch.setattr(Config, "ALLOW_LOCALHOST_CORS", False)
+    strict_app = create_app()
+    strict_app.config["TESTING"] = True
+    strict_client = strict_app.test_client()
+    blocked = strict_client.get("/api/v1/patients", headers={"Origin": "http://localhost:19006"})
+    assert blocked.status_code == 401
+    assert blocked.headers.get("Access-Control-Allow-Origin") is None
+
+    # Missing migration returns explicit 503 DB_MIGRATION_REQUIRED with CORS headers
+    monkeypatch.setattr(Config, "ALLOW_LOCALHOST_CORS", True)
+    def _raise_mig(*_args, **_kwargs):
+        raise MigrationRequiredError("Database migration 002 is required.")
+
+    monkeypatch.setattr(db, "select", _raise_mig)
+    token = make_token("physio-1", "physio")
+    mig_res = client.get(
+        "/api/v1/patients",
+        headers={"Authorization": f"Bearer {token}", "Origin": "http://localhost:8081"},
+    )
+    assert mig_res.status_code == 503
+    assert mig_res.get_json()["code"] == "DB_MIGRATION_REQUIRED"
+    assert mig_res.headers.get("Access-Control-Allow-Origin") == "http://localhost:8081"

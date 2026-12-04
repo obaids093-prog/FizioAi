@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
   interpolateColor,
-  useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -13,11 +12,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
-
-const AnimatedPath = Animated.createAnimatedComponent(Path);
+import { logLoginAnim } from '../utils/loginAnimDebug';
 
 let autofillInjected = false;
 export function ensureWebAutofillFix() {
@@ -31,7 +30,7 @@ export function ensureWebAutofillFix() {
     input:-webkit-autofill:active {
       -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
       box-shadow: 0 0 0 1000px transparent inset !important;
-      -webkit-text-fill-color: #101A3A !important;
+      -webkit-text-fill-color: #12363A !important;
       transition: background-color 99999s ease-in-out 0s !important;
       background-color: transparent !important;
     }
@@ -42,10 +41,20 @@ export function ensureWebAutofillFix() {
 /**
  * Segmented Log In | Create Account switch with spring-animated sliding pill.
  */
-export function SlidingAuthSwitch({ mode, loginLabel, signupLabel, onSwitch }) {
+export function SlidingAuthSwitch({ mode, loginLabel, signupLabel, onSwitch, staggerIndex = 0 }) {
   const reducedMotion = useReducedMotion();
   const [trackWidth, setTrackWidth] = useState(0);
   const pillX = useSharedValue(mode === 'signup' ? 1 : 0);
+  const enterOpacity = useSharedValue(reducedMotion ? 1 : 0);
+  const enterY = useSharedValue(reducedMotion ? 0 : 12);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const delay = staggerIndex * 60;
+    logLoginAnim('form_stagger_item', `switch delay=${delay}ms`);
+    enterOpacity.value = withDelay(delay, withTiming(1, { duration: 240 }));
+    enterY.value = withDelay(delay, withSpring(0, { damping: 18, stiffness: 160 }));
+  }, [reducedMotion, staggerIndex, enterOpacity, enterY]);
 
   useEffect(() => {
     const target = mode === 'signup' ? 1 : 0;
@@ -56,14 +65,19 @@ export function SlidingAuthSwitch({ mode, loginLabel, signupLabel, onSwitch }) {
 
   const pillWidth = trackWidth > 8 ? (trackWidth - 8) / 2 : 0;
 
+  const trackAnimStyle = useAnimatedStyle(() => ({
+    opacity: enterOpacity.value,
+    transform: [{ translateY: enterY.value }],
+  }));
+
   const pillStyle = useAnimatedStyle(() => ({
     width: pillWidth,
     transform: [{ translateX: pillX.value * pillWidth }],
   }));
 
   return (
-    <View
-      style={styles.switchTrack}
+    <Animated.View
+      style={[styles.switchTrack, trackAnimStyle]}
       onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
     >
       {pillWidth > 0 && <Animated.View style={[styles.switchPill, pillStyle]} />}
@@ -77,7 +91,7 @@ export function SlidingAuthSwitch({ mode, loginLabel, signupLabel, onSwitch }) {
           {signupLabel}
         </Text>
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -104,6 +118,7 @@ export function AuthInput({
 
   const focusAnim = useSharedValue(0);
   const shakeX = useSharedValue(0);
+  const coralFlash = useSharedValue(0);
   const enterOpacity = useSharedValue(reducedMotion ? 1 : 0);
   const enterY = useSharedValue(reducedMotion ? 0 : 12);
 
@@ -114,9 +129,10 @@ export function AuthInput({
   useEffect(() => {
     if (reducedMotion) return;
     const delay = staggerIndex * 60;
+    logLoginAnim('form_stagger_item', `input(${icon}) delay=${delay}ms`);
     enterOpacity.value = withDelay(delay, withTiming(1, { duration: 260 }));
     enterY.value = withDelay(delay, withSpring(0, { damping: 18, stiffness: 160 }));
-  }, [reducedMotion, staggerIndex, enterOpacity, enterY]);
+  }, [reducedMotion, staggerIndex, icon, enterOpacity, enterY]);
 
   useEffect(() => {
     const target = focused ? 1 : 0;
@@ -126,7 +142,15 @@ export function AuthInput({
   }, [focused, reducedMotion, focusAnim]);
 
   useEffect(() => {
-    if (!hasError || shakeKey === 0 || reducedMotion) return;
+    if (!hasError || shakeKey === 0) return;
+    if (reducedMotion) {
+      coralFlash.value = 0.6;
+      return;
+    }
+    coralFlash.value = withSequence(
+      withTiming(1, { duration: 90 }),
+      withTiming(0.25, { duration: 420, easing: Easing.out(Easing.cubic) })
+    );
     shakeX.value = withSequence(
       withTiming(-8, { duration: 45 }),
       withTiming(8, { duration: 45 }),
@@ -135,23 +159,27 @@ export function AuthInput({
       withTiming(-3, { duration: 40 }),
       withTiming(0, { duration: 40 })
     );
-  }, [hasError, shakeKey, reducedMotion, shakeX]);
+  }, [hasError, shakeKey, reducedMotion, shakeX, coralFlash]);
 
   const shellStyle = useAnimatedStyle(() => {
+    const baseBorder = interpolateColor(focusAnim.value, [0, 1], ['rgba(255, 255, 255, 0.85)', COLORS.primary]);
     const borderColor = hasError
-      ? COLORS.error
-      : interpolateColor(focusAnim.value, [0, 1], [COLORS.outline, COLORS.primary]);
-    const backgroundColor = interpolateColor(focusAnim.value, [0, 1], [COLORS.bg, COLORS.card]);
+      ? interpolateColor(coralFlash.value, [0, 1], [COLORS.coral, '#FF5C39'])
+      : baseBorder;
+    const normalBg = interpolateColor(focusAnim.value, [0, 1], ['rgba(255, 255, 255, 0.65)', 'rgba(255, 255, 255, 0.92)']);
+    const backgroundColor = hasError
+      ? interpolateColor(coralFlash.value, [0, 1], [normalBg, 'rgba(255, 232, 226, 0.92)'])
+      : normalBg;
     return {
       borderColor,
-      borderWidth: hasError || focused ? 1.8 : 1.2,
+      borderWidth: hasError || focused ? 2 : 1.2,
       backgroundColor,
       opacity: enterOpacity.value,
       transform: [{ translateY: enterY.value }, { translateX: shakeX.value }],
     };
   });
 
-  const iconColor = hasError ? COLORS.error : COLORS.primary;
+  const iconColor = hasError ? COLORS.errorText : COLORS.primaryContainer;
   const labelColor = hasError ? COLORS.errorText : COLORS.muted;
 
   return (
@@ -237,26 +265,37 @@ function StrengthSegment({ index, scoreAnim, activeColor }) {
 /**
  * 58px primary CTA button with 0.97 press scale and spinning ring loading state.
  */
-export function AnimatedCtaButton({ label, loadingLabel, loading, onPress }) {
+export function AnimatedCtaButton({ label, loadingLabel, loading, onPress, staggerIndex = 3 }) {
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const spin = useSharedValue(0);
+  const enterOpacity = useSharedValue(reducedMotion ? 1 : 0);
+  const enterY = useSharedValue(reducedMotion ? 0 : 12);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const delay = staggerIndex * 60;
+    logLoginAnim('form_stagger_item', `cta delay=${delay}ms`);
+    enterOpacity.value = withDelay(delay, withTiming(1, { duration: 260 }));
+    enterY.value = withDelay(delay, withSpring(0, { damping: 18, stiffness: 160 }));
+  }, [reducedMotion, staggerIndex, enterOpacity, enterY]);
 
   useEffect(() => {
     if (!loading || reducedMotion) {
       spin.value = 0;
       return;
     }
+    logLoginAnim('button_loading_spinner', label);
     spin.value = withRepeat(
       withTiming(360, { duration: 900, easing: Easing.linear }),
       -1,
       false
     );
-  }, [loading, reducedMotion, spin]);
+  }, [loading, reducedMotion, spin, label]);
 
   const btnStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    opacity: loading ? 0.95 : 1,
+    opacity: loading ? 0.95 : enterOpacity.value,
+    transform: [{ translateY: enterY.value }, { scale: scale.value }],
   }));
 
   const spinnerStyle = useAnimatedStyle(() => ({
@@ -264,7 +303,12 @@ export function AnimatedCtaButton({ label, loadingLabel, loading, onPress }) {
   }));
 
   const handlePressIn = () => {
-    if (!reducedMotion && !loading) scale.value = withSpring(0.97, { damping: 16, stiffness: 300 });
+    if (loading) return;
+    logLoginAnim('button_press_scale', 'scale=0.97 + haptic');
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    if (!reducedMotion) scale.value = withSpring(0.97, { damping: 16, stiffness: 300 });
   };
   const handlePressOut = () => {
     if (!reducedMotion) scale.value = withSpring(1, { damping: 16, stiffness: 300 });
@@ -296,91 +340,18 @@ export function AnimatedCtaButton({ label, loadingLabel, loading, onPress }) {
 }
 
 /**
- * Stitch Screen 15 Auth Success Card with animated SVG check draw.
- */
-export function AuthSuccessCard({ isUr, onContinue }) {
-  const reducedMotion = useReducedMotion();
-  const checkOffset = useSharedValue(reducedMotion ? 0 : 40);
-  const circleScale = useSharedValue(reducedMotion ? 1 : 0.7);
-  const barProgress = useSharedValue(reducedMotion ? 1 : 0.15);
-
-  useEffect(() => {
-    if (reducedMotion) return;
-    circleScale.value = withSpring(1, { damping: 12, stiffness: 150 });
-    checkOffset.value = withDelay(
-      140,
-      withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) })
-    );
-    barProgress.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) });
-  }, [reducedMotion, circleScale, checkOffset, barProgress]);
-
-  const circleStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: circleScale.value }],
-  }));
-
-  const checkProps = useAnimatedProps(() => ({
-    strokeDashoffset: checkOffset.value,
-  }));
-
-  const barStyle = useAnimatedStyle(() => ({
-    width: `${Math.round(barProgress.value * 100)}%`,
-  }));
-
-  return (
-    <View style={styles.successCard}>
-      <Animated.View style={[styles.successOuterRing, circleStyle]}>
-        <View style={styles.successInnerCircle}>
-          <Svg width={34} height={34} viewBox="0 0 34 34" fill="none">
-            <AnimatedPath
-              d="M8 17.5L14 23.5L26 11.5"
-              stroke="#FFFFFF"
-              strokeWidth={3.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeDasharray="40"
-              animatedProps={checkProps}
-            />
-          </Svg>
-        </View>
-      </Animated.View>
-
-      <Text style={[styles.successTitle, isUr && styles.rtlText]}>
-        {isUr ? 'خوش آمدید، شروع کرنے کے لیے تیار' : 'Welcome, ready to start'}
-      </Text>
-      <Text style={[styles.successSub, isUr && styles.rtlText]}>
-        {isUr
-          ? 'آپ کے مریضوں اور اردو ورزش پلانز لوڈ ہو رہے ہیں۔'
-          : 'Loading your patients and Urdu voice exercise plans.'}
-      </Text>
-
-      <View style={styles.successBarTrack}>
-        <Animated.View style={[styles.successBarFill, barStyle]} />
-      </View>
-      <Text style={styles.successProgressLbl}>
-        {isUr ? 'ڈیش بورڈ کھل رہا ہے...' : 'Opening clinic dashboard...'}
-      </Text>
-
-      <TouchableOpacity style={styles.ctaBtn} onPress={onContinue} activeOpacity={0.9}>
-        <Text style={styles.ctaText}>{isUr ? 'ہوم پر جائیں' : 'Continue to Home'}</Text>
-        <Ionicons name="arrow-forward" size={20} color="#fff" />
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-/**
- * Stitch Screen 13 Envelope illustration in royal blue tones.
+ * Envelope illustration for the Reset Password modal.
  */
 export function ForgotEnvelopeIllustration() {
   return (
     <View style={styles.envWrap}>
       <Svg width={64} height={64} viewBox="0 0 64 64" fill="none">
-        <Rect x={8} y={16} width={48} height={34} rx={8} fill="#DCE6FA" />
+        <Rect x={8} y={16} width={48} height={34} rx={8} fill="#D9F3EE" />
         <Path
           d="M8 24C8 19.5817 11.5817 16 16 16H48C52.4183 16 56 19.5817 56 24V26L34.5 39.4C32.96 40.36 31.04 40.36 29.5 39.4L8 26V24Z"
-          fill="#1E3FAE"
+          fill="#1F8F7E"
         />
-        <Circle cx={49} cy={17} r={7} fill="#3256C7" />
+        <Circle cx={49} cy={17} r={7} fill="#FF7F61" />
         <Path
           d="M46 17L48.2 19.2L52.5 14.8"
           stroke="#FFFFFF"
@@ -397,7 +368,7 @@ const styles = StyleSheet.create({
   switchTrack: {
     position: 'relative',
     flexDirection: 'row',
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.surfaceLow,
     borderRadius: 999,
     padding: 4,
   },
@@ -407,8 +378,8 @@ const styles = StyleSheet.create({
     bottom: 4,
     left: 4,
     borderRadius: 999,
-    backgroundColor: COLORS.primary,
-    shadowColor: COLORS.primary,
+    backgroundColor: COLORS.primaryContainer,
+    shadowColor: COLORS.primaryContainer,
     shadowOpacity: 0.22,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
@@ -499,12 +470,12 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: 58,
     borderRadius: 999,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryContainer,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: COLORS.primary,
+    shadowColor: COLORS.primaryContainer,
     shadowOpacity: 0.28,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -522,63 +493,6 @@ const styles = StyleSheet.create({
     borderWidth: 2.5,
     borderColor: COLORS.primaryTint,
     borderTopColor: '#FFFFFF',
-  },
-  successCard: {
-    alignItems: 'center',
-    paddingVertical: 8,
-    gap: 16,
-  },
-  successOuterRing: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  successInnerCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  successTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 22,
-    color: COLORS.text,
-    textAlign: 'center',
-  },
-  successSub: {
-    fontFamily: FONTS.regular,
-    fontSize: 15,
-    color: COLORS.muted,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  successBarTrack: {
-    width: '100%',
-    height: 6,
-    borderRadius: 999,
-    backgroundColor: COLORS.primaryTint,
-    overflow: 'hidden',
-  },
-  successBarFill: {
-    height: '100%',
-    borderRadius: 999,
-    backgroundColor: COLORS.primary,
-  },
-  successProgressLbl: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
-    color: COLORS.muted,
-    marginTop: -6,
   },
   envWrap: {
     width: 96,

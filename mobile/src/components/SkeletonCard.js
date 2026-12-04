@@ -14,23 +14,25 @@ export default function SkeletonCard({ height = 96 }) {
     );
     loop.start();
     return () => loop.stop();
-  }, []);
+  }, [opacity]);
 
   return (
     <Animated.View
       style={{
         height,
-        borderRadius: 20,
-        backgroundColor: COLORS.primaryTint,
+        borderRadius: 28,
+        backgroundColor: 'rgba(255, 255, 255, 0.56)',
+        borderWidth: 1,
+        borderColor: COLORS.glassBorder,
         opacity,
         marginBottom: 12,
-        padding: 16,
+        padding: 18,
         justifyContent: 'center',
         gap: 10,
       }}
     >
       <View style={{ width: '55%', height: 14, borderRadius: 8, backgroundColor: COLORS.primaryTintStrong }} />
-      <View style={{ width: '85%', height: 12, borderRadius: 8, backgroundColor: COLORS.surfaceLow }} />
+      <View style={{ width: '85%', height: 12, borderRadius: 8, backgroundColor: COLORS.primaryTint }} />
     </Animated.View>
   );
 }

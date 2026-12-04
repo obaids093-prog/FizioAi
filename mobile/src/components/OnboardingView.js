@@ -1,38 +1,56 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
 import Logo from './Logo';
+import GradientBackground from './GradientBackground';
+import GlassCard from './GlassCard';
+import PrimaryButton from './PrimaryButton';
 import ScaleButton from './ScaleButton';
 
 const SLIDES = [
   {
     icon: 'mic',
+    accentBg: COLORS.coral,
+    accentFg: COLORS.text,
+    ringColor: 'rgba(255, 127, 97, 0.22)',
     badgeEn: 'Voice & Text Capture',
     badgeUr: 'آواز اور تحریر',
-    titleEn: 'Speak once, build a plan',
-    titleUr: 'اپنی ہدایات بولیں یا لکھیں',
-    descEn: 'Record or type physiotherapy instructions in seconds. AI turns them into clear steps, sets, and safety notes.',
+    leadEn: 'Capture ',
+    highlightEn: 'Clinic Plans',
+    tailEn: ' in Seconds',
+    titleUr: 'چند سیکنڈ میں کلینک پلان بنائیں',
+    descEn: 'Speak or type exercise steps once. FizioAI formats sets, hold timers, and pain stop rules automatically.',
     descUr: 'فزیوتھراپسٹ چند سیکنڈ میں مریض کے لیے ورزش کی ہدایات ریکارڈ یا تحریر کریں۔',
   },
   {
     icon: 'language',
+    accentBg: COLORS.primaryContainer,
+    accentFg: '#FFFFFF',
+    ringColor: 'rgba(31, 143, 126, 0.20)',
     badgeEn: 'Bilingual Guidance',
     badgeUr: 'آسان اردو اور انگلش',
-    titleEn: 'Clear Urdu & English Plans',
+    leadEn: 'Bilingual ',
+    highlightEn: 'Urdu & English',
+    tailEn: ' Care',
     titleUr: 'آسان اردو اور انگلش پلان',
-    descEn: 'AI converts instructions into simple home steps with clear pain stop warnings for every exercise.',
+    descEn: 'Patients follow daily steps in plain Urdu and English with voice playback and clear pain warnings.',
     descUr: 'AI ہدایات کو آسان اردو، تصاویر اور درد کی احتیاطی وارننگ کے ساتھ پلان میں بدلتا ہے۔',
   },
   {
     icon: 'logo-whatsapp',
-    badgeEn: 'Instant Home Care',
+    accentBg: COLORS.primaryContainer,
+    accentFg: '#FFFFFF',
+    ringColor: 'rgba(31, 143, 126, 0.22)',
+    badgeEn: 'Direct Home Sharing',
     badgeUr: 'واٹس ایپ شیئرنگ',
-    titleEn: 'Approve & Share via WhatsApp',
+    leadEn: 'Approve & ',
+    highlightEn: 'Share',
+    tailEn: ' via WhatsApp',
     titleUr: 'تصدیق کریں اور واٹس ایپ پر بھیجیں',
-    descEn: 'Physios review and approve first, then patients open and listen from home with one tap.',
+    descEn: 'Review and approve every draft first, then send a private WhatsApp link patients can open without logging in.',
     descUr: 'فزیوتھراپسٹ کی تصدیق کے بعد مریض واٹس ایپ لنک سے گھر بیٹھے سن اور دیکھ سکتے ہیں۔',
   },
 ];
@@ -45,181 +63,296 @@ export default function OnboardingView({ lang = 'en', onToggleLang, onFinish }) 
   const isLast = index === SLIDES.length - 1;
 
   return (
-    <View style={styles.root}>
-      <View style={[styles.hero, { paddingTop: insets.top + 12 }]}>
+    <GradientBackground>
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.bgMint} />
+
+      <View
+        style={[
+          styles.wrap,
+          {
+            paddingTop: insets.top + 12,
+            paddingBottom: Math.max(insets.bottom, 16) + 16,
+          },
+        ]}
+      >
+        {/* Top Glass Header: Logo + Language Pill + Skip Pill */}
         <View style={styles.topRow}>
           <View style={styles.brandRow}>
-            <Logo size={40} onDark />
-            <Text style={styles.brand}>FizioAI</Text>
+            <Logo size={40} />
+            <Text style={styles.brand}>
+              Fizio<Text style={{ color: COLORS.primary }}>AI</Text>
+            </Text>
           </View>
+
           <View style={styles.topActions}>
             {onToggleLang && (
-              <ScaleButton
-                style={styles.pillBtn}
-                onPress={onToggleLang}
-                accessibilityLabel="Toggle language EN or Urdu"
-              >
-                <Ionicons name="language" size={20} color="#fff" />
-                <Text style={styles.pillText}>EN | اردو</Text>
-              </ScaleButton>
+              <GlassCard variant="pill" radius={22} contentStyle={styles.langTrack}>
+                <ScaleButton
+                  style={[styles.langChip, lang === 'en' && styles.langChipActive]}
+                  onPress={() => { if (lang !== 'en') onToggleLang(); }}
+                  accessibilityLabel="Switch to English"
+                >
+                  <Text style={[styles.langText, lang === 'en' && styles.langTextActive]}>EN</Text>
+                </ScaleButton>
+                <ScaleButton
+                  style={[styles.langChip, lang === 'ur' && styles.langChipActive]}
+                  onPress={() => { if (lang !== 'ur') onToggleLang(); }}
+                  accessibilityLabel="Switch to Urdu"
+                >
+                  <Text style={[styles.langText, lang === 'ur' && styles.langTextActive]}>اردو</Text>
+                </ScaleButton>
+              </GlassCard>
             )}
+
             <ScaleButton
-              style={styles.skipPill}
+              style={styles.skipBtn}
               onPress={onFinish}
               accessibilityLabel="Skip onboarding"
             >
-              <Text style={styles.pillText}>{t(lang, 'skip')}</Text>
-              <Ionicons name="chevron-forward" size={16} color="#fff" />
+              <GlassCard variant="pill" radius={22} contentStyle={styles.skipInner}>
+                <Text style={styles.skipText}>{t(lang, 'skip')}</Text>
+                <Ionicons name="chevron-forward" size={16} color={COLORS.text} />
+              </GlassCard>
             </ScaleButton>
           </View>
         </View>
 
+        {/* Step Indicator Row */}
         <View style={styles.progressRow}>
           <Text style={styles.stepLabel}>
             {`${String(index + 1).padStart(2, '0')} / ${String(SLIDES.length).padStart(2, '0')}`}
           </Text>
           <View style={styles.stepPills}>
             {SLIDES.map((_, i) => (
-              <View key={i} style={[styles.stepBar, i <= index && styles.stepBarActive]} />
+              <View
+                key={i}
+                style={[
+                  styles.stepBar,
+                  i === index && styles.stepBarCurrent,
+                  i < index && styles.stepBarDone,
+                ]}
+              />
             ))}
           </View>
         </View>
-      </View>
 
-      <View style={[styles.body, { paddingBottom: insets.bottom + 20 }]}>
-        <View style={styles.card}>
-          <View style={styles.outerRing}>
-            <View style={styles.iconWrap}>
-              <Ionicons name={slide.icon} size={46} color="#fff" />
+        {/* Central Editorial Headline + Frosted Glass Feature Card */}
+        <View style={styles.centerStage}>
+          {isUr ? (
+            <Text style={[styles.heroHeadline, styles.urduTitle]}>{slide.titleUr}</Text>
+          ) : (
+            <Text style={styles.heroHeadline}>
+              {slide.leadEn}
+              <Text style={styles.heroHighlight}>{slide.highlightEn}</Text>
+              {slide.tailEn}
+            </Text>
+          )}
+
+          <GlassCard variant="elevated" intensity={42} radius={28} contentStyle={styles.card}>
+            <View style={[styles.outerRing, { backgroundColor: slide.ringColor }]}>
+              <View style={[styles.iconWrap, { backgroundColor: slide.accentBg }]}>
+                <Ionicons name={slide.icon} size={42} color={slide.accentFg} />
+              </View>
             </View>
-          </View>
 
-          <View style={styles.featureBadge}>
-            <Text style={styles.featureBadgeText}>{isUr ? slide.badgeUr : slide.badgeEn}</Text>
-          </View>
+            <View style={styles.featureBadge}>
+              <Text style={styles.featureBadgeText}>{isUr ? slide.badgeUr : slide.badgeEn}</Text>
+            </View>
 
-          <Text style={[styles.title, isUr && styles.urdu]}>{isUr ? slide.titleUr : slide.titleEn}</Text>
-          <Text style={[styles.desc, isUr && styles.urdu]}>{isUr ? slide.descUr : slide.descEn}</Text>
+            <Text style={[styles.desc, isUr && styles.urduBody]}>
+              {isUr ? slide.descUr : slide.descEn}
+            </Text>
+          </GlassCard>
         </View>
 
-        <View style={styles.footerActions}>
-          <ScaleButton
-            style={styles.primaryBtn}
+        {/* Bottom Coral/Teal Primary CTA + Trust Strip + Sub-navigation */}
+        <View style={styles.footer}>
+          <PrimaryButton
+            title={!isLast ? t(lang, 'next') : t(lang, 'getStarted')}
+            variant={isLast ? 'coral' : 'teal'}
+            icon={!isLast ? 'arrow-forward' : 'arrow-forward-circle'}
+            iconPosition="right"
             onPress={() => (!isLast ? setIndex(index + 1) : onFinish())}
-            accessibilityLabel={!isLast ? 'Next slide' : 'Get started'}
-          >
-            <Text style={styles.primaryText}>
-              {!isLast ? t(lang, 'next') : t(lang, 'getStarted')}
+          />
+
+          <View style={styles.trustRow}>
+            <Ionicons name="shield-checkmark" size={16} color={COLORS.primaryContainer} />
+            <Text style={styles.trustText}>
+              {isUr ? 'آپ کے فزیوتھراپسٹ کا تصدیق شدہ' : 'Reviewed by your physiotherapist'}
             </Text>
-            <Ionicons name={!isLast ? 'arrow-forward' : 'checkmark-circle'} size={20} color="#fff" />
-          </ScaleButton>
+          </View>
 
           <View style={styles.subActionRow}>
             {index > 0 ? (
               <ScaleButton
-                style={styles.softPillBtn}
                 onPress={() => setIndex(index - 1)}
                 accessibilityLabel="Previous slide"
               >
-                <Ionicons name="arrow-back" size={18} color={COLORS.primary} />
-                <Text style={styles.softPillText}>{t(lang, 'back')}</Text>
+                <GlassCard variant="pill" radius={22} contentStyle={styles.softPillInner}>
+                  <Ionicons name="arrow-back" size={16} color={COLORS.primaryContainer} />
+                  <Text style={styles.softPillText}>{t(lang, 'back')}</Text>
+                </GlassCard>
               </ScaleButton>
             ) : (
               <View />
             )}
 
             <ScaleButton
-              style={styles.softPillBtn}
               onPress={onFinish}
               accessibilityLabel="Skip to login"
             >
-              <Text style={styles.softPillText}>{isUr ? 'لاگ ان پر جائیں' : 'Go to Sign In'}</Text>
-              <Ionicons name="log-in-outline" size={18} color={COLORS.primary} />
+              <GlassCard variant="pill" radius={22} contentStyle={styles.softPillInner}>
+                <Text style={styles.softPillText}>{isUr ? 'لاگ ان پر جائیں' : 'Go to Sign In'}</Text>
+                <Ionicons name="log-in-outline" size={17} color={COLORS.primaryContainer} />
+              </GlassCard>
             </ScaleButton>
           </View>
         </View>
       </View>
-    </View>
+    </GradientBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.bg },
-  hero: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 18,
-    paddingBottom: 38,
-    borderBottomLeftRadius: 30,
-    borderBottomRightRadius: 30,
+  wrap: {
+    flex: 1,
+    paddingHorizontal: 20,
+    justifyContent: 'space-between',
   },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brand: { fontFamily: FONTS.extraBold, fontSize: 22, color: '#fff' },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pillBtn: {
-    minWidth: 44,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    gap: 10,
   },
-  skipPill: {
-    minWidth: 44,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.24)',
+  brand: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 20,
+    color: COLORS.text,
+  },
+  topActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
+  },
+  langTrack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 4,
     gap: 4,
   },
-  pillText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 13 },
-  progressRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 12 },
-  stepLabel: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primaryTint },
-  stepPills: { flex: 1, flexDirection: 'row', gap: 6 },
-  stepBar: { flex: 1, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)' },
-  stepBarActive: { backgroundColor: '#fff' },
-  body: { flex: 1, paddingHorizontal: 18, justifyContent: 'space-between' },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 28,
-    padding: 28,
-    marginTop: -22,
+  langChip: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.outline,
-    elevation: 6,
-    shadowColor: '#101A3A',
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
+    justifyContent: 'center',
+  },
+  langChipActive: {
+    backgroundColor: COLORS.primaryContainer,
+  },
+  langText: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    color: COLORS.text,
+  },
+  langTextActive: {
+    color: '#FFFFFF',
+  },
+  skipBtn: {
+    minHeight: 36,
+  },
+  skipInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    minHeight: 36,
+    gap: 4,
+  },
+  skipText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: COLORS.text,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+  },
+  stepLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    color: COLORS.primaryContainer,
+  },
+  stepPills: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+  },
+  stepBar: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+  },
+  stepBarDone: {
+    backgroundColor: COLORS.primaryTintStrong,
+  },
+  stepBarCurrent: {
+    backgroundColor: COLORS.primary,
+  },
+  centerStage: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 18,
+    paddingVertical: 10,
+  },
+  heroHeadline: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 30,
+    lineHeight: 38,
+    letterSpacing: -0.5,
+    color: COLORS.text,
+  },
+  heroHighlight: {
+    color: COLORS.primary,
+  },
+  urduTitle: {
+    fontFamily: FONTS.urduBold,
+    fontSize: 24,
+    lineHeight: 46,
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  card: {
+    padding: 26,
+    alignItems: 'center',
   },
   outerRing: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: COLORS.primaryTint,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   iconWrap: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    backgroundColor: COLORS.primary,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: COLORS.shadow,
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 4,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
   },
   featureBadge: {
     backgroundColor: COLORS.primaryTint,
@@ -228,37 +361,52 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     marginBottom: 12,
   },
-  featureBadgeText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primary },
-  title: { fontFamily: FONTS.extraBold, fontSize: 22, color: COLORS.text, textAlign: 'center', marginBottom: 10 },
-  desc: { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.muted, textAlign: 'center', lineHeight: 24 },
-  urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },
-  footerActions: { gap: 12 },
-  primaryBtn: {
-    width: '100%',
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: COLORS.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    elevation: 4,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.28,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
+  featureBadgeText: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    color: COLORS.primaryContainer,
   },
-  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
-  subActionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  softPillBtn: {
-    minHeight: 46,
-    paddingHorizontal: 16,
-    borderRadius: 23,
-    backgroundColor: COLORS.primaryTint,
+  desc: {
+    fontFamily: FONTS.regular,
+    fontSize: 15,
+    color: COLORS.muted,
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  urduBody: {
+    fontFamily: FONTS.urduRegular,
+    lineHeight: 32,
+    writingDirection: 'rtl',
+  },
+  footer: {
+    gap: 12,
+  },
+  trustRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  softPillText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 13 },
+  trustText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 13,
+    color: COLORS.text,
+  },
+  subActionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  softPillInner: {
+    minHeight: 42,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  softPillText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: COLORS.primaryContainer,
+  },
 });

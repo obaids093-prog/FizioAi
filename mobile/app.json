@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#1E3FAE"
+      "backgroundColor": "#D9F3EE"
     },
     "ios": {
       "supportsTablet": true
@@ -20,7 +20,7 @@
         "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#D9F3EE",
         "foregroundImage": "./assets/adaptive-icon.png"
       }
     },
@@ -37,7 +37,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 154,
           "resizeMode": "contain",
-          "backgroundColor": "#1E3FAE"
+          "backgroundColor": "#D9F3EE"
         }
       ],
       "expo-audio",

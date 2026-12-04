@@ -6,11 +6,22 @@ import * as Speech from 'expo-speech';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
-import { approvePlan, deletePlan, generatePlan, sharePlan, updatePlan } from '../services/api';
+import { approvePlan, deletePlan, extendShareLink, generatePlan, revokeShareLink, sharePlan, updatePlan } from '../services/api';
 import { ExerciseMedia } from '../components/ExerciseIllustration';
 import ScaleButton from '../components/ScaleButton';
+import GlassCard from '../components/GlassCard';
+import PrimaryButton from '../components/PrimaryButton';
+import { formatWhatsAppMessage } from '../utils/whatsapp';
 
-export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDeleted, onGoRecord }) {
+export default function PlanReviewScreen({
+  lang,
+  plan,
+  whatsappTemplate,
+  onBack,
+  onPlanUpdated,
+  onPlanDeleted,
+  onGoRecord,
+}) {
   const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
   const [draft, setDraft] = useState(plan);
@@ -22,15 +33,13 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
 
   if (!draft) {
     return (
-      <View style={styles.emptyCard}>
-        <Ionicons name="document-text-outline" size={44} color={COLORS.primary} />
-        <Text style={[styles.title, { marginTop: 10, textAlign: 'center' }]}>
+      <GlassCard variant="default" style={styles.emptyCardWrap} contentStyle={styles.emptyCard}>
+        <Ionicons name="document-text-outline" size={44} color={COLORS.primaryContainer} />
+        <Text style={[styles.title, { marginTop: 10, textAlign: 'center', marginBottom: 14 }]}>
           {isUr ? 'جائزہ لینے کے لیے کوئی پلان منتخب نہیں' : 'No plan selected for review'}
         </Text>
-        <ScaleButton style={[styles.primaryBtn, { marginTop: 14 }]} onPress={onGoRecord}>
-          <Text style={styles.primaryText}>{t(lang, 'recordTitle')}</Text>
-        </ScaleButton>
-      </View>
+        <PrimaryButton title={t(lang, 'recordTitle')} onPress={onGoRecord} variant="teal" />
+      </GlassCard>
     );
   }
 
@@ -127,7 +136,15 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
     setBusy(true);
     try {
       const res = await sharePlan(draft.id, 30);
-      const msg = `*FizioAI Home-Care Plan*\nPatient: ${draft.patient_name || ''}\n\nOpen your Urdu/English plan & audio guide:\n${res.url}\n\n⚠️ ${draft.precautions_english}`;
+      const merged = {
+        ...draft,
+        active_share_token: res.token,
+        share_url: res.url,
+        share_expires_at: res.expires_at,
+      };
+      setDraft(merged);
+      onPlanUpdated(merged);
+      const msg = formatWhatsAppMessage(whatsappTemplate, draft.patient_name, res.url, draft.precautions_english);
       const wa = 'whatsapp://send?text=' + encodeURIComponent(msg);
       if (await Linking.canOpenURL(wa)) {
         await Linking.openURL(wa);
@@ -136,6 +153,40 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
       }
     } catch (e) {
       Alert.alert('Share Error', e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExtend = async () => {
+    setBusy(true);
+    try {
+      const res = await extendShareLink(draft.id, 30);
+      const merged = {
+        ...draft,
+        active_share_token: res.token,
+        share_url: res.url,
+        share_expires_at: res.expires_at,
+      };
+      setDraft(merged);
+      onPlanUpdated(merged);
+      Alert.alert(t(lang, 'brand'), isUr ? 'لنک کی میعاد 30 دن بڑھا دی گئی۔' : 'Share link extended by 30 days.');
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRevoke = async () => {
+    setBusy(true);
+    try {
+      await revokeShareLink(draft.id);
+      const merged = { ...draft, active_share_token: null, share_url: null, share_expires_at: null };
+      setDraft(merged);
+      onPlanUpdated(merged);
+    } catch (e) {
+      Alert.alert('Error', e.message);
     } finally {
       setBusy(false);
     }
@@ -166,12 +217,18 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
-      <View style={styles.card}>
+      {onBack ? (
+        <ScaleButton style={styles.backPill} onPress={onBack}>
+          <Ionicons name={isUr ? 'arrow-forward' : 'arrow-back'} size={18} color={COLORS.text} />
+          <Text style={styles.backPillText}>{t(lang, 'back')}</Text>
+        </ScaleButton>
+      ) : null}
+      <GlassCard variant="elevated" radius={28} style={styles.gap12} contentStyle={styles.card}>
         <View style={styles.between}>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{draft.patient_name || 'Patient Plan'}</Text>
-            <View style={[styles.badge, isApproved && { backgroundColor: COLORS.primaryTint }]}>
-              <Text style={[styles.badgeText, isApproved && { color: COLORS.primary }]}>
+            <View style={[styles.badge, isApproved ? styles.badgeApproved : styles.badgeDraft]}>
+              <Text style={[styles.badgeText, isApproved ? styles.badgeTextApproved : styles.badgeTextDraft]}>
                 {isApproved ? (isUr ? 'تصدیق شدہ' : 'APPROVED') : (isUr ? 'مسودہ (تصدیق باقی)' : 'DRAFT — APPROVAL REQUIRED')}
               </Text>
             </View>
@@ -180,7 +237,7 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
             style={styles.softBtn}
             onPress={() => Speech.speak(isUr ? draft.urdu_simple : draft.english_simple, { language: isUr ? 'ur-PK' : 'en-US', rate: 0.9 })}
           >
-            <Ionicons name="volume-high" size={18} color={COLORS.primary} />
+            <Ionicons name="volume-high" size={18} color={COLORS.primaryContainer} />
             <Text style={styles.softText}>{isUr ? 'سنیں' : 'Listen'}</Text>
           </ScaleButton>
         </View>
@@ -202,17 +259,17 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
         />
 
         <View style={styles.warnBox}>
-          <Ionicons name="warning" size={18} color={COLORS.error} />
+          <Ionicons name="warning" size={18} color={COLORS.errorText} />
           <Text style={styles.warnText}>{isUr ? draft.precautions_urdu : draft.precautions_english}</Text>
         </View>
-      </View>
+      </GlassCard>
 
       {(draft.exercises || []).map((ex, idx) => (
-        <View key={ex.id || idx} style={styles.card}>
+        <GlassCard key={ex.id || idx} variant="default" radius={28} style={styles.gap12} contentStyle={styles.card}>
           <View style={styles.between}>
             <ExerciseMedia exercise={ex} bodyArea={draft.body_area} size={64} />
             <ScaleButton style={styles.softBtn} onPress={() => attachPhoto(idx)}>
-              <Ionicons name="camera" size={16} color={COLORS.primary} />
+              <Ionicons name="camera" size={16} color={COLORS.primaryContainer} />
               <Text style={styles.softText}>{isUr ? 'تصویر لگائیں' : 'Attach Photo'}</Text>
             </ScaleButton>
           </View>
@@ -242,10 +299,10 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
 
           <Text style={styles.label}>Pain Warning</Text>
           <TextInput style={styles.input} value={ex.pain_warning_en} onChangeText={v => updateExercise(idx, { pain_warning_en: v })} />
-        </View>
+        </GlassCard>
       ))}
 
-      <View style={styles.actionsCard}>
+      <GlassCard variant="elevated" radius={28} contentStyle={styles.actionsCard}>
         <View style={styles.btnRow}>
           <ScaleButton style={[styles.softBtn, { flex: 1, justifyContent: 'center' }]} onPress={handleSave} disabled={busy}>
             <Text style={styles.softText}>{isUr ? 'محفوظ کریں' : 'Save Edits'}</Text>
@@ -255,75 +312,75 @@ export default function PlanReviewScreen({ lang, plan, onPlanUpdated, onPlanDele
           </ScaleButton>
         </View>
 
-        <ScaleButton style={styles.primaryBtn} onPress={handleApprove} disabled={busy}>
-          <Ionicons name="shield-checkmark" size={18} color="#fff" />
-          <Text style={styles.primaryText}>{t(lang, 'approveBtn')}</Text>
-        </ScaleButton>
+        <PrimaryButton
+          title={t(lang, 'approveBtn')}
+          icon="shield-checkmark"
+          variant="teal"
+          onPress={handleApprove}
+          disabled={busy}
+        />
 
-        <ScaleButton
-          style={[styles.waBtn, !isApproved && { opacity: 0.45 }]}
+        <PrimaryButton
+          title={t(lang, 'shareWhatsApp')}
+          icon="logo-whatsapp"
+          variant="coral"
           onPress={handleShareWhatsApp}
           disabled={busy || !isApproved}
-        >
-          <Ionicons name="logo-whatsapp" size={20} color="#fff" />
-          <Text style={styles.primaryText}>{t(lang, 'shareWhatsApp')}</Text>
-        </ScaleButton>
+          style={!isApproved && { opacity: 0.45 }}
+        />
 
-        <ScaleButton style={styles.deleteBtn} onPress={handleDelete} disabled={busy}>
-          <Ionicons name="trash-outline" size={18} color={COLORS.errorText} />
-          <Text style={styles.deleteText}>{t(lang, 'deletePlan')}</Text>
-        </ScaleButton>
-      </View>
+        {draft.active_share_token ? (
+          <View style={styles.btnRow}>
+            <ScaleButton style={[styles.softBtn, { flex: 1 }]} onPress={handleExtend} disabled={busy}>
+              <Text style={styles.softText}>{t(lang, 'extendExpiry')}</Text>
+            </ScaleButton>
+            <ScaleButton style={[styles.softBtn, { flex: 1, borderColor: COLORS.coral }]} onPress={handleRevoke} disabled={busy}>
+              <Text style={[styles.softText, { color: COLORS.coralText }]}>{t(lang, 'revokeLink')}</Text>
+            </ScaleButton>
+          </View>
+        ) : null}
+
+        <PrimaryButton
+          title={t(lang, 'deletePlan')}
+          icon="trash-outline"
+          variant="danger"
+          onPress={handleDelete}
+          disabled={busy}
+        />
+      </GlassCard>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 22,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.outline,
-    elevation: 2,
-    shadowColor: '#101A3A',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  actionsCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 22,
-    padding: 16,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: COLORS.outline,
-    elevation: 2,
-    shadowColor: '#101A3A',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  emptyCard: {
-    margin: 16,
-    backgroundColor: COLORS.card,
-    borderRadius: 24,
-    padding: 28,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.outline,
-  },
+  container: { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
+  gap12: { marginBottom: 12 },
+  card: { padding: 18 },
+  actionsCard: { padding: 18, gap: 10 },
+  emptyCardWrap: { margin: 16 },
+  emptyCard: { padding: 28, alignItems: 'center' },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   title: { fontFamily: FONTS.extraBold, fontSize: 18, color: COLORS.text },
-  badge: { alignSelf: 'flex-start', backgroundColor: COLORS.primaryTint, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, marginTop: 4 },
-  badgeText: { fontFamily: FONTS.bold, fontSize: 11, color: COLORS.primary },
+  badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, marginTop: 4 },
+  badgeApproved: { backgroundColor: COLORS.primaryTint },
+  badgeDraft: { backgroundColor: COLORS.coralSoft },
+  badgeText: { fontFamily: FONTS.bold, fontSize: 11 },
+  badgeTextApproved: { color: COLORS.primaryContainer },
+  badgeTextDraft: { color: COLORS.coralText },
   label: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.muted, marginTop: 10, marginBottom: 4 },
-  input: { backgroundColor: COLORS.surfaceLow, borderRadius: 12, padding: 12, fontSize: 14, fontFamily: FONTS.regular, color: COLORS.text, borderWidth: 1, borderColor: COLORS.outline },
+  input: {
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderRadius: 14,
+    padding: 12,
+    fontSize: 14,
+    fontFamily: FONTS.regular,
+    color: COLORS.text,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.92)',
+  },
   urduInput: { textAlign: 'right', fontFamily: FONTS.urduRegular },
   numRow: { flexDirection: 'row', gap: 8 },
-  warnBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 12, marginTop: 12 },
+  warnBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 14, marginTop: 12 },
   warnText: { flex: 1, color: COLORS.errorText, fontFamily: FONTS.semiBold, fontSize: 13 },
   btnRow: { flexDirection: 'row', gap: 10 },
   softBtn: {
@@ -331,44 +388,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.card,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
     borderWidth: 1.5,
     borderColor: COLORS.primary,
     paddingHorizontal: 14,
     minHeight: 48,
     borderRadius: 24,
   },
-  softText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 14 },
-  primaryBtn: {
-    width: '100%',
-    height: 56,
+  softText: { fontFamily: FONTS.bold, color: COLORS.primaryContainer, fontSize: 14 },
+  backPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.primary,
-    borderRadius: 28,
-  },
-  waBtn: {
-    width: '100%',
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.whatsapp,
-    borderRadius: 28,
-  },
-  deleteBtn: {
-    width: '100%',
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignSelf: 'flex-start',
     gap: 6,
-    backgroundColor: COLORS.errorSoft,
-    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.82)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.glassBorder,
+    marginBottom: 10,
   },
-  deleteText: { fontFamily: FONTS.bold, color: COLORS.errorText, fontSize: 14 },
-  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
+  backPillText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.text },
 });

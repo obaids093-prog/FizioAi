@@ -94,6 +94,27 @@ export async function resetPassword(email) {
   await authRequest('/recover', { email: email.trim() });
 }
 
+export async function updatePassword(newPassword) {
+  const session = await getSession();
+  if (!session?.access_token) {
+    throw new Error('Session expired. Please sign in again.');
+  }
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error_description || data.msg || data.message || 'Could not update password');
+  }
+  return data;
+}
+
 export async function signOut() {
   const session = await getSession();
   if (session?.access_token) {

@@ -2,7 +2,7 @@
 
 ## 1. Supabase (Database & Auth)
 1. Go to [supabase.com](https://supabase.com) and click **New Project**.
-2. Open **SQL Editor** -> paste the entire contents of `backend/migrations/001_init.sql` -> click **Run**.
+2. Open **SQL Editor**, paste and run `backend/migrations/001_init.sql`, then run `backend/migrations/002_patient_plan_profile_upgrade.sql`.
 3. Go to **Authentication -> Providers -> Email** and ensure Email/Password signup is enabled.
 4. Go to **Project Settings -> API** and copy:
    - **Project URL** (`SUPABASE_URL`)

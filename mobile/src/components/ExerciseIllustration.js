@@ -6,7 +6,7 @@ import { resolveExerciseImage } from '../services/exerciseImages';
 
 export function ExerciseIllustration({ area = 'knee', size = 64 }) {
   const stroke = COLORS.primary;
-  const accent = COLORS.primaryContainer;
+  const accent = COLORS.coral;
 
   const renderShape = () => {
     switch (area) {
@@ -47,7 +47,7 @@ export function ExerciseIllustration({ area = 'knee', size = 64 }) {
   };
 
   return (
-    <View style={{ width: size, height: size, borderRadius: 16, backgroundColor: COLORS.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: 18, backgroundColor: COLORS.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size * 0.8} height={size * 0.8} viewBox="0 0 64 64">
         <Rect x="4" y="4" width="56" height="56" rx="14" fill={COLORS.primaryTint} />
         {renderShape()}
@@ -67,7 +67,7 @@ export function ExerciseMedia({ exercise, bodyArea, size = 72 }) {
   return (
     <Image
       source={{ uri }}
-      style={{ width: size, height: size, borderRadius: 16, backgroundColor: COLORS.primaryTint }}
+      style={{ width: size, height: size, borderRadius: 18, backgroundColor: COLORS.primaryTint }}
       resizeMode="cover"
       onError={() => setFailed(true)}
     />

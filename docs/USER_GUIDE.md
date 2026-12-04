@@ -3,12 +3,12 @@
 ## For Physiotherapists (فزیوتھراپسٹ کے لیے)
 1. **Sign Up / Log In:** Choose **Physiotherapist** when creating your account.
    اکاؤنٹ بناتے وقت **فزیوتھراپسٹ** منتخب کریں۔
-2. **Record or Type:** Tap **Record**, enter the patient's real name and body area, record voice or type instructions, then tap **Generate Plan with AI**.
-   **ریکارڈ** ٹیب میں مریض کا نام اور جسم کا حصہ منتخب کریں، آواز ریکارڈ کریں یا ہدایات لکھیں، اور پلان بنائیں۔
-3. **Review & Edit:** Check the Urdu and English steps, edit sets/reps/hold time, attach an exercise photo if needed, then tap **Approve Plan**.
-   اردو اور انگلش ہدایات چیک کریں، تبدیلی کریں اور **تصدیق کریں**۔
-4. **Share on WhatsApp:** Only approved plans can be shared. Tap **Share via WhatsApp** to send the patient's private link. You can revoke any link from the **Patients** tab.
-   تصدیق کے بعد **واٹس ایپ پر شیئر کریں** دبائیں۔ ضرورت پڑنے پر **Patients** ٹیب سے لنک بند بھی کر سکتے ہیں۔
+2. **Manage Patients:** Open the **Patients** tab to search, add, edit, swipe-archive, inspect 7-day completion charts, or permanently delete a patient record.
+   **Patients** ٹیب میں مریض تلاش کریں، نیا مریض شامل کریں، ترمیم یا آرکائیو کریں اور ہفتہ وار پیشرفت دیکھیں۔
+3. **Create a Plan:** Tap the center **New Plan** mic button, pick an existing patient (or add a new one), select the body area, record voice or type instructions, and tap **Generate Plan with AI**.
+   درمیان والا **New Plan** مائیک بٹن دبائیں، مریض منتخب کریں، آواز ریکارڈ یا ہدایات لکھیں اور AI سے پلان بنائیں۔
+4. **Review, Approve & Share:** Edit Urdu/English steps, sets, reps, and attach photos in AI Review, then tap **Approve Plan** and **Share via WhatsApp**. Manage all drafts, approved, shared, and archived plans anytime from the **Plans** tab (duplicate, extend expiry, or revoke link).
+   ہدایات چیک کر کے **تصدیق کریں** اور **واٹس ایپ پر شیئر کریں**۔ **Plans** ٹیب سے تمام پلانز، لنک کی میعاد اور نقل منظم کریں۔
 
 ## For Patients (مریضوں کے لیے)
 1. **Open Link or App:** Tap the WhatsApp link from your physiotherapist (no login needed on web), or log in as **Patient** in the mobile app.

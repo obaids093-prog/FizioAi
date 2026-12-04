@@ -6,17 +6,33 @@ import { Ionicons } from '@expo/vector-icons';
 import { BODY_AREAS, COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
 import { EXERCISE_LIBRARY } from '../data/exerciseLibrary';
-import { generatePlan, transcribeAudioFile } from '../services/api';
+import { generatePlan, listPatients, transcribeAudioFile } from '../services/api';
 import { ExerciseMedia } from '../components/ExerciseIllustration';
 import ScaleButton from '../components/ScaleButton';
+import GlassCard from '../components/GlassCard';
+import PrimaryButton from '../components/PrimaryButton';
+import PatientFormModal from '../components/PatientFormModal';
+import ErrorBanner from '../components/ErrorBanner';
 
-export default function RecordScreen({ lang, onPlanGenerated }) {
+export default function RecordScreen({
+  lang,
+  defaultPlanLang,
+  preselectedPatient = null,
+  onPlanGenerated,
+  onPatientsChanged,
+}) {
   const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
-  const [patientName, setPatientName] = useState('');
-  const [bodyArea, setBodyArea] = useState('knee');
+  const [selectedPatient, setSelectedPatient] = useState(preselectedPatient);
+  const [patientsList, setPatientsList] = useState([]);
+  const [patientsLoading, setPatientsLoading] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [addPatientOpen, setAddPatientOpen] = useState(false);
+
+  const [bodyArea, setBodyArea] = useState(preselectedPatient?.body_area || 'knee');
   const [instructions, setInstructions] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
@@ -28,6 +44,33 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
   const [libArea, setLibArea] = useState('all');
   const timerRef = useRef(null);
   const wakeTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (preselectedPatient) {
+      setSelectedPatient(preselectedPatient);
+      if (preselectedPatient.body_area) {
+        setBodyArea(preselectedPatient.body_area);
+      }
+    }
+  }, [preselectedPatient]);
+
+  const fetchPatientChoices = async () => {
+    setPatientsLoading(true);
+    try {
+      const res = await listPatients({ archivedOnly: false });
+      setPatientsList(res.patients || []);
+    } catch {
+      // ignore silently here; Retry inside modal handles errors
+    } finally {
+      setPatientsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (pickerOpen) {
+      fetchPatientChoices();
+    }
+  }, [pickerOpen]);
 
   useEffect(() => {
     clearTimeout(wakeTimerRef.current);
@@ -81,16 +124,16 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
         setInstructions(prev => (prev ? `${prev}\n${res.transcript}` : res.transcript));
       }
     } catch (e) {
-      setErrorMsg(e.message || 'Transcription failed. Please retry.');
+      setErrorMsg(e);
     } finally {
       setBusyMsg('');
     }
   };
 
   const handleGenerate = async () => {
-    setErrorMsg('');
-    if (patientName.trim().length < 2) {
-      setErrorMsg(isUr ? 'مریض کا نام درج کریں۔' : 'Please enter the patient name.');
+    setErrorMsg(null);
+    if (!selectedPatient?.id) {
+      setErrorMsg(isUr ? 'براہ کرم پہلے مریض منتخب کریں یا نیا مریض بنائیں۔' : 'Please select an existing patient or add a new one.');
       return;
     }
     if (instructions.trim().length < 10) {
@@ -101,18 +144,28 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
     setBusyMsg(isUr ? 'AI آسان پلان تیار کر رہا ہے...' : 'Generating safe Urdu & English plan...');
     try {
       const res = await generatePlan({
-        patient_name: patientName.trim(),
+        patient_id: selectedPatient.id,
+        patient_name: selectedPatient.full_name,
         body_area: bodyArea,
         instructions: instructions.trim(),
-        language: lang,
+        language: defaultPlanLang || lang,
       });
-      onPlanGenerated(res.plan);
+      onPlanGenerated?.(res.plan);
     } catch (e) {
-      setErrorMsg(e.message || 'Could not generate plan. Please retry.');
+      setErrorMsg(e);
     } finally {
       setBusyMsg('');
     }
   };
+
+  const filteredPatients = patientsList.filter((pt) => {
+    const q = pickerSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (pt.full_name || '').toLowerCase().includes(q) ||
+      (pt.body_area || '').toLowerCase().includes(q)
+    );
+  });
 
   const addLibraryExercise = (ex) => {
     const line = `${ex.title}: ${ex.sets} sets of ${ex.reps} reps, hold ${ex.hold_seconds}s. ${ex.desc}`;
@@ -130,24 +183,30 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
 
   return (
     <>
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
-        <View style={styles.card}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }} showsVerticalScrollIndicator={false}>
+        <GlassCard variant="elevated" radius={28} contentStyle={styles.card}>
           <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'recordTitle')}</Text>
 
-          {errorMsg ? (
-            <View style={styles.errBox}>
-              <Ionicons name="alert-circle" size={18} color={COLORS.error} />
-              <Text style={styles.errText}>{errorMsg}</Text>
-            </View>
-          ) : null}
+          <ErrorBanner error={errorMsg} lang={lang} />
 
           <Text style={[styles.label, isUr && styles.urdu]}>{t(lang, 'patientNameLabel')}</Text>
-          <TextInput
-            style={[styles.input, isUr && { textAlign: 'right' }]}
-            value={patientName}
-            onChangeText={setPatientName}
-            placeholder={isUr ? 'مریض کا اصل نام لکھیں' : 'Enter patient full name'}
-          />
+          <ScaleButton
+            style={[styles.pickerTrigger, isUr && styles.rowReverse]}
+            onPress={() => setPickerOpen(true)}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.pickerValue, !selectedPatient && { color: COLORS.muted }, isUr && { textAlign: 'right' }]}>
+                {selectedPatient ? selectedPatient.full_name : t(lang, 'pickPatient')}
+              </Text>
+              {selectedPatient ? (
+                <Text style={[styles.pickerMeta, isUr && { textAlign: 'right' }]}>
+                  {(selectedPatient.body_area || 'general').toUpperCase()}
+                  {selectedPatient.phone ? ` • ${selectedPatient.phone}` : ''}
+                </Text>
+              ) : null}
+            </View>
+            <Ionicons name="chevron-down" size={20} color={COLORS.primaryContainer} />
+          </ScaleButton>
 
           <Text style={[styles.label, isUr && styles.urdu]}>{t(lang, 'bodyAreaLabel')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
@@ -157,7 +216,7 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
                 style={[styles.chip, bodyArea === b.id && styles.chipActive]}
                 onPress={() => setBodyArea(b.id)}
               >
-                <Text style={[styles.chipText, bodyArea === b.id && { color: '#fff' }]}>{isUr ? b.ur : b.en}</Text>
+                <Text style={[styles.chipText, bodyArea === b.id && { color: '#FFFFFF' }]}>{isUr ? b.ur : b.en}</Text>
               </ScaleButton>
             ))}
           </ScrollView>
@@ -167,8 +226,8 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
             onPress={isRecording ? stopRecording : startRecording}
             disabled={Boolean(busyMsg)}
           >
-            <Ionicons name={isRecording ? 'stop-circle' : 'mic'} size={24} color={isRecording ? '#fff' : COLORS.primary} />
-            <Text style={[styles.micText, isRecording && { color: '#fff' }]}>
+            <Ionicons name={isRecording ? 'stop-circle' : 'mic'} size={24} color={isRecording ? COLORS.text : COLORS.primaryContainer} />
+            <Text style={[styles.micText, isRecording && { color: COLORS.text }]}>
               {isRecording ? `${t(lang, 'stopRecord')} (${recSeconds}s)` : t(lang, 'tapRecord')}
             </Text>
           </ScaleButton>
@@ -178,7 +237,7 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
             onPress={() => setShowLibrary(true)}
             disabled={Boolean(busyMsg)}
           >
-            <Ionicons name="fitness-outline" size={20} color={COLORS.primary} />
+            <Ionicons name="fitness-outline" size={20} color={COLORS.primaryContainer} />
             <Text style={styles.libraryBtnText}>
               {isUr ? `ورزش لائبریری دیکھیں (${EXERCISE_LIBRARY.length})` : `Browse Exercise Library (${EXERCISE_LIBRARY.length})`}
             </Text>
@@ -190,12 +249,13 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
             value={instructions}
             onChangeText={setInstructions}
             placeholder={isUr ? 'فزیوتھراپسٹ کی ہدایات یہاں لکھیں...' : 'Type or dictate physiotherapy instructions here...'}
+            placeholderTextColor={COLORS.muted}
           />
 
           {busyMsg ? (
             <View style={styles.busyBox}>
               <View style={styles.busyRow}>
-                <ActivityIndicator color={COLORS.primary} />
+                <ActivityIndicator color={COLORS.primaryContainer} />
                 <Text style={styles.busyText}>{busyMsg}</Text>
               </View>
               {wakingUp ? (
@@ -206,11 +266,15 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
             </View>
           ) : null}
 
-          <ScaleButton style={styles.primaryBtn} onPress={handleGenerate} disabled={Boolean(busyMsg) || isRecording}>
-            <Ionicons name="sparkles" size={18} color="#fff" />
-            <Text style={styles.primaryText}>{t(lang, 'generateBtn')}</Text>
-          </ScaleButton>
-        </View>
+          <PrimaryButton
+            title={t(lang, 'generateBtn')}
+            icon="sparkles"
+            variant="teal"
+            onPress={handleGenerate}
+            disabled={Boolean(busyMsg) || isRecording}
+            style={{ marginTop: 16 }}
+          />
+        </GlassCard>
       </ScrollView>
 
       <Modal visible={showLibrary} animationType="slide" transparent>
@@ -238,7 +302,7 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
                 style={[styles.chip, libArea === 'all' && styles.chipActive]}
                 onPress={() => setLibArea('all')}
               >
-                <Text style={[styles.chipText, libArea === 'all' && { color: '#fff' }]}>
+                <Text style={[styles.chipText, libArea === 'all' && { color: '#FFFFFF' }]}>
                   All ({EXERCISE_LIBRARY.length})
                 </Text>
               </ScaleButton>
@@ -248,7 +312,7 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
                   style={[styles.chip, libArea === b.id && styles.chipActive]}
                   onPress={() => setLibArea(b.id)}
                 >
-                  <Text style={[styles.chipText, libArea === b.id && { color: '#fff' }]}>
+                  <Text style={[styles.chipText, libArea === b.id && { color: '#FFFFFF' }]}>
                     {isUr ? b.ur : b.en}
                   </Text>
                 </ScaleButton>
@@ -268,7 +332,7 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
                       <Text style={styles.libTitleUr}>{ex.title_ur}</Text>
                     </View>
                     <ScaleButton style={styles.addChipBtn} onPress={() => addLibraryExercise(ex)}>
-                      <Ionicons name="add-circle" size={18} color={COLORS.primary} />
+                      <Ionicons name="add-circle" size={18} color={COLORS.primaryContainer} />
                       <Text style={styles.addChipText}>Add</Text>
                     </ScaleButton>
                   </View>
@@ -279,30 +343,117 @@ export default function RecordScreen({ lang, onPlanGenerated }) {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={pickerOpen} animationType="slide" transparent onRequestClose={() => setPickerOpen(false)}>
+        <View style={styles.modalBg}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+            <View style={[styles.between, isUr && styles.rowReverse]}>
+              <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'pickPatient')}</Text>
+              <TouchableOpacity onPress={() => setPickerOpen(false)} style={styles.closeBtn}>
+                <Ionicons name="close-circle" size={28} color={COLORS.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.searchWrap}>
+              <Ionicons name="search" size={18} color={COLORS.muted} />
+              <TextInput
+                style={[styles.searchInput, isUr && { textAlign: 'right' }]}
+                value={pickerSearch}
+                onChangeText={setPickerSearch}
+                placeholder={t(lang, 'searchPatients')}
+                placeholderTextColor={COLORS.muted}
+              />
+            </View>
+
+            <PrimaryButton
+              title={t(lang, 'addNewPatientOption')}
+              icon="person-add"
+              variant="coral"
+              onPress={() => {
+                setPickerOpen(false);
+                setAddPatientOpen(true);
+              }}
+              style={{ marginVertical: 10 }}
+            />
+
+            {patientsLoading ? (
+              <ActivityIndicator color={COLORS.primaryContainer} style={{ marginVertical: 20 }} />
+            ) : (
+              <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+                {filteredPatients.length === 0 ? (
+                  <Text style={styles.emptyPickText}>{t(lang, 'noPatients')}</Text>
+                ) : (
+                  filteredPatients.map((pt) => {
+                    const isPicked = selectedPatient?.id === pt.id;
+                    return (
+                      <ScaleButton
+                        key={pt.id}
+                        style={[styles.pickRow, isPicked && styles.pickRowActive]}
+                        onPress={() => {
+                          setSelectedPatient(pt);
+                          if (pt.body_area) setBodyArea(pt.body_area);
+                          setPickerOpen(false);
+                        }}
+                      >
+                        <View style={styles.pickAvatar}>
+                          <Text style={styles.pickAvatarText}>{(pt.full_name || 'P').slice(0, 2).toUpperCase()}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.pickName}>{pt.full_name}</Text>
+                          <Text style={styles.pickMeta}>{(pt.body_area || 'general').toUpperCase()}</Text>
+                        </View>
+                        {isPicked ? <Ionicons name="checkmark-circle" size={22} color={COLORS.primaryContainer} /> : null}
+                      </ScaleButton>
+                    );
+                  })
+                )}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      <PatientFormModal
+        visible={addPatientOpen}
+        lang={lang}
+        onClose={() => setAddPatientOpen(false)}
+        onSaved={(newPt) => {
+          setSelectedPatient(newPt);
+          if (newPt?.body_area) setBodyArea(newPt.body_area);
+          fetchPatientChoices();
+          onPatientsChanged?.();
+        }}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: COLORS.outline,
-    elevation: 2,
-    shadowColor: '#101A3A',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
+  container: { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
+  card: { padding: 20 },
   title: { fontFamily: FONTS.extraBold, fontSize: 20, color: COLORS.text, marginBottom: 8 },
   label: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.muted, marginTop: 10, marginBottom: 6 },
-  input: { backgroundColor: COLORS.surfaceLow, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: FONTS.regular, color: COLORS.text, borderWidth: 1, borderColor: COLORS.outline },
-  textArea: { minHeight: 120, textAlign: 'top', marginTop: 12 },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, backgroundColor: COLORS.primaryTint, marginRight: 8 },
-  chipActive: { backgroundColor: COLORS.primary },
+  input: {
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderRadius: 16,
+    padding: 14,
+    fontSize: 15,
+    fontFamily: FONTS.regular,
+    color: COLORS.text,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.92)',
+  },
+  textArea: { minHeight: 120, textAlignVertical: 'top', marginTop: 12 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderWidth: 1,
+    borderColor: COLORS.glassBorder,
+    marginRight: 8,
+  },
+  chipActive: { backgroundColor: COLORS.primaryContainer, borderColor: COLORS.primaryContainer },
   chipText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.text },
   micBtn: {
     width: '100%',
@@ -311,13 +462,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: COLORS.card,
+    backgroundColor: 'rgba(255, 255, 255, 0.80)',
     borderWidth: 1.5,
     borderColor: COLORS.primary,
     borderRadius: 28,
   },
-  micBtnActive: { backgroundColor: COLORS.error, borderColor: COLORS.error },
-  micText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 16 },
+  micBtnActive: {
+    backgroundColor: COLORS.coral,
+    borderColor: COLORS.coral,
+    shadowColor: COLORS.coral,
+    shadowOpacity: 0.36,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
+  },
+  micText: { fontFamily: FONTS.bold, color: COLORS.primaryContainer, fontSize: 16 },
   libraryBtn: {
     width: '100%',
     height: 48,
@@ -328,53 +487,46 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primaryTint,
     borderRadius: 24,
   },
-  libraryBtnText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 14 },
-  busyBox: { backgroundColor: COLORS.primaryTint, borderRadius: 14, padding: 12, marginTop: 14 },
+  libraryBtnText: { fontFamily: FONTS.bold, color: COLORS.primaryContainer, fontSize: 14 },
+  busyBox: { backgroundColor: COLORS.primaryTint, borderRadius: 16, padding: 12, marginTop: 14 },
   busyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  busyText: { flex: 1, fontFamily: FONTS.semiBold, color: COLORS.primary, fontSize: 14 },
+  busyText: { flex: 1, fontFamily: FONTS.semiBold, color: COLORS.primaryContainer, fontSize: 14 },
   wakeSubText: { fontFamily: FONTS.regular, color: COLORS.muted, fontSize: 12, marginTop: 6 },
-  primaryBtn: {
-    width: '100%',
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.primary,
-    borderRadius: 28,
-    marginTop: 16,
-  },
-  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
-  errBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 14, marginBottom: 8 },
-  errText: { flex: 1, color: COLORS.errorText, fontFamily: FONTS.semiBold, fontSize: 13 },
   urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },
-  modalBg: { flex: 1, backgroundColor: 'rgba(16,26,58,0.45)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: COLORS.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(18, 54, 58, 0.42)', justifyContent: 'flex-end' },
+  modalCard: {
+    backgroundColor: COLORS.surfaceLow,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 20,
+    borderTopWidth: 1,
+    borderColor: '#FFFFFF',
+  },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   closeBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
     paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: COLORS.outline,
+    borderColor: COLORS.primaryTintStrong,
   },
   searchInput: { flex: 1, paddingVertical: 11, fontFamily: FONTS.regular, fontSize: 14, color: COLORS.text },
   libCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: COLORS.outline,
+    borderColor: COLORS.primaryTintStrong,
   },
   libTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  libMeta: { fontFamily: FONTS.bold, fontSize: 11, color: COLORS.primary },
+  libMeta: { fontFamily: FONTS.bold, fontSize: 11, color: COLORS.primaryContainer },
   libTitle: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.text },
-  libTitleUr: { fontFamily: FONTS.urduRegular, fontSize: 13, color: COLORS.primary, textAlign: 'right' },
+  libTitleUr: { fontFamily: FONTS.urduRegular, fontSize: 13, color: COLORS.primaryContainer, textAlign: 'right' },
   libDesc: { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.muted, marginTop: 8, lineHeight: 18 },
   addChipBtn: {
     flexDirection: 'row',
@@ -385,5 +537,42 @@ const styles = StyleSheet.create({
     minHeight: 38,
     borderRadius: 19,
   },
-  addChipText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primary },
+  addChipText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primaryContainer },
+  rowReverse: { flexDirection: 'row-reverse' },
+  pickerTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.84)',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.94)',
+  },
+  pickerValue: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.text },
+  pickerMeta: { fontFamily: FONTS.semiBold, fontSize: 12, color: COLORS.primaryContainer, marginTop: 2 },
+  emptyPickText: { textAlign: 'center', fontFamily: FONTS.regular, fontSize: 14, color: COLORS.muted, paddingVertical: 20 },
+  pickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderRadius: 16,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: COLORS.glassBorder,
+  },
+  pickRowActive: { borderColor: COLORS.primaryContainer, backgroundColor: COLORS.primaryTint },
+  pickAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.primaryTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickAvatarText: { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primaryContainer },
+  pickName: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.text },
+  pickMeta: { fontFamily: FONTS.semiBold, fontSize: 11.5, color: COLORS.muted },
 });

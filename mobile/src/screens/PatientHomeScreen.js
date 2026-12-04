@@ -11,6 +11,9 @@ import { ExerciseMedia } from '../components/ExerciseIllustration';
 import ProgressRing from '../components/ProgressRing';
 import ScaleButton from '../components/ScaleButton';
 import SkeletonCard from '../components/SkeletonCard';
+import GlassCard from '../components/GlassCard';
+import PrimaryButton from '../components/PrimaryButton';
+import ErrorBanner from '../components/ErrorBanner';
 
 const REMINDER_PRESETS = [
   { label: '08:00 AM', hour: 8, minute: 0 },
@@ -18,6 +21,241 @@ const REMINDER_PRESETS = [
   { label: '06:00 PM', hour: 18, minute: 0 },
   { label: '09:00 PM', hour: 21, minute: 0 },
 ];
+
+const PAIN_OPTIONS = [
+  { id: 'none', lbl: '😊 None' },
+  { id: 'mild', lbl: '😐 Mild' },
+  { id: 'sharp', lbl: '⚠️ Sharp' },
+];
+
+function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak, onOpenDetail }) {
+  const isUr = lang === 'ur';
+  return (
+    <>
+      <GlassCard variant="warning" radius={20} style={styles.gap12} contentStyle={styles.warnCard}>
+        <Ionicons name="warning" size={18} color={COLORS.errorText} />
+        <Text style={[styles.warnText, isUr && styles.urdu]}>
+          {isUr ? plan.precautions_urdu : plan.precautions_english} · {t(lang, 'disclaimer')}
+        </Text>
+      </GlassCard>
+
+      <GlassCard variant="elevated" radius={28} style={styles.gap12} contentStyle={styles.card}>
+        <View style={styles.between}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'todayProgress')}</Text>
+            <Text style={styles.subText}>
+              {completedSet.size}/{exercises.length} · 🔥 {streak} {t(lang, 'streakLabel')}
+            </Text>
+          </View>
+          <ProgressRing pct={pct} color={COLORS.primary} trackColor={COLORS.primaryTint} />
+        </View>
+
+        <PrimaryButton
+          title={t(lang, 'listenBtn')}
+          icon="volume-high"
+          variant="teal"
+          style={{ marginTop: 14 }}
+          onPress={() => Speech.speak(isUr ? plan.urdu_simple : plan.english_simple, { language: isUr ? 'ur-PK' : 'en-US', rate: 0.9 })}
+        />
+      </GlassCard>
+
+      {exercises.map((ex) => {
+        const done = completedSet.has(ex.id);
+        return (
+          <ScaleButton key={ex.id} style={styles.gap12} onPress={() => onOpenDetail(ex)} scaleTo={0.98}>
+            <GlassCard
+              variant={done ? 'tint' : 'default'}
+              radius={24}
+              style={done && styles.doneBorder}
+              contentStyle={styles.card}
+            >
+              <View style={styles.between}>
+                <ExerciseMedia exercise={ex} bodyArea={plan.body_area} size={66} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.timeTag}>{ex.time_of_day}</Text>
+                  <Text style={[styles.exTitle, isUr && styles.urdu]}>{isUr ? ex.title_ur : ex.title}</Text>
+                  <Text style={styles.subText}>{ex.sets} × {ex.reps} · {ex.hold_seconds}s</Text>
+                </View>
+                <Ionicons
+                  name={done ? 'checkmark-circle' : 'chevron-forward-circle-outline'}
+                  size={28}
+                  color={done ? COLORS.primaryContainer : COLORS.muted}
+                />
+              </View>
+            </GlassCard>
+          </ScaleButton>
+        );
+      })}
+    </>
+  );
+}
+
+function PatientProgressSection({ lang, streak, doneCount, totalCount, pct, weekly }) {
+  const isUr = lang === 'ur';
+  return (
+    <GlassCard variant="elevated" radius={28} style={styles.gap12} contentStyle={styles.card}>
+      <View style={styles.between}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'weeklyProgress')}</Text>
+          <Text style={styles.subText}>
+            🔥 {streak} {t(lang, 'streakLabel')} · {doneCount}/{totalCount}
+          </Text>
+        </View>
+        <ProgressRing pct={pct} color={COLORS.primary} trackColor={COLORS.primaryTint} />
+      </View>
+      {Array.isArray(weekly) && weekly.length > 0 && (
+        <View style={styles.weekRow}>
+          {weekly.map((w) => {
+            const h = w.total > 0 ? Math.max(8, Math.round((w.count / w.total) * 52)) : 8;
+            return (
+              <View key={w.date} style={styles.weekCol}>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barFill, { height: h }]} />
+                </View>
+                <Text style={styles.weekLbl}>{w.label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </GlassCard>
+  );
+}
+
+function PatientProfileSection({ lang, userEmail, reminder, onPickReminder, onToggleLang, onLogout }) {
+  const isUr = lang === 'ur';
+  return (
+    <>
+      {userEmail ? (
+        <GlassCard variant="default" radius={24} style={styles.gap12} contentStyle={styles.card}>
+          <Text style={styles.title}>{isUr ? 'اکاؤنٹ' : 'Account'}</Text>
+          <Text style={styles.subText}>{userEmail}</Text>
+        </GlassCard>
+      ) : null}
+
+      <GlassCard variant="default" radius={24} style={styles.gap12} contentStyle={styles.card}>
+        <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'reminderTitle')}</Text>
+        <View style={styles.presetRow}>
+          {REMINDER_PRESETS.map((p) => {
+            const active = reminder?.hour === p.hour && reminder?.minute === p.minute;
+            return (
+              <ScaleButton key={p.label} style={[styles.chip, active && styles.chipActive]} onPress={() => onPickReminder(p)}>
+                <Text style={[styles.chipText, active && { color: '#FFFFFF' }]}>{p.label}</Text>
+              </ScaleButton>
+            );
+          })}
+        </View>
+      </GlassCard>
+
+      {onToggleLang && (
+        <PrimaryButton
+          title="EN | اردو"
+          icon="language"
+          variant="glass"
+          style={styles.gap12}
+          onPress={onToggleLang}
+        />
+      )}
+      {onLogout && (
+        <PrimaryButton
+          title={isUr ? 'لاگ آؤٹ' : 'Log Out'}
+          icon="log-out-outline"
+          variant="danger"
+          onPress={onLogout}
+        />
+      )}
+    </>
+  );
+}
+
+function ExerciseDetailModal({
+  lang,
+  activeEx,
+  bodyArea,
+  holdSec,
+  repsDone,
+  timerRunning,
+  painLevel,
+  savingDone,
+  bottomInset,
+  onClose,
+  onStartTimer,
+  onIncrementRep,
+  onSelectPain,
+  onMarkDone,
+}) {
+  const isUr = lang === 'ur';
+  return (
+    <Modal visible={Boolean(activeEx)} animationType="slide" transparent>
+      <View style={styles.modalBg}>
+        <View style={[styles.modalCard, { paddingBottom: Math.max(bottomInset + 14, 24) }]}>
+          {activeEx && (
+            <>
+              <View style={styles.between}>
+                <Text style={[styles.title, { flex: 1 }, isUr && styles.urdu]}>
+                  {isUr ? activeEx.title_ur : activeEx.title}
+                </Text>
+                <TouchableOpacity onPress={onClose}>
+                  <Ionicons name="close-circle" size={28} color={COLORS.muted} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={{ alignItems: 'center', marginVertical: 10 }}>
+                <ExerciseMedia exercise={activeEx} bodyArea={bodyArea} size={110} />
+              </View>
+
+              <Text style={[styles.stepText, isUr && styles.urdu]}>
+                {isUr ? activeEx.steps_ur : activeEx.steps_en}
+              </Text>
+
+              <View style={styles.warnModalBox}>
+                <Ionicons name="warning" size={16} color={COLORS.errorText} />
+                <Text style={[styles.warnText, isUr && styles.urdu]}>
+                  {isUr ? activeEx.pain_warning_ur : activeEx.pain_warning_en}
+                </Text>
+              </View>
+
+              <View style={styles.timerBox}>
+                <Text style={styles.clock}>{String(holdSec).padStart(2, '0')}s · {repsDone}/{activeEx.reps} reps</Text>
+                <View style={styles.btnRow}>
+                  <ScaleButton style={[styles.softBtn, { flex: 1, justifyContent: 'center' }]} onPress={onStartTimer}>
+                    <Ionicons name="timer" size={18} color={COLORS.primaryContainer} />
+                    <Text style={styles.softText}>{timerRunning ? '...' : 'Hold Timer'}</Text>
+                  </ScaleButton>
+                  <ScaleButton style={[styles.softBtn, { flex: 1, justifyContent: 'center' }]} onPress={onIncrementRep}>
+                    <Ionicons name="add-circle" size={18} color={COLORS.primaryContainer} />
+                    <Text style={styles.softText}>+1 Rep</Text>
+                  </ScaleButton>
+                </View>
+              </View>
+
+              <View style={styles.painRow}>
+                {PAIN_OPTIONS.map((p) => (
+                  <ScaleButton
+                    key={p.id}
+                    style={[styles.chip, painLevel === p.id && styles.chipActive]}
+                    onPress={() => onSelectPain(p.id)}
+                  >
+                    <Text style={[styles.chipText, painLevel === p.id && { color: '#FFFFFF' }]}>{p.lbl}</Text>
+                  </ScaleButton>
+                ))}
+              </View>
+
+              <PrimaryButton
+                title={savingDone ? '...' : t(lang, 'markDone')}
+                icon="checkmark-done"
+                variant="teal"
+                style={{ marginTop: 14 }}
+                onPress={onMarkDone}
+                disabled={savingDone}
+              />
+            </>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 export default function PatientHomeScreen({ lang, section = 'today', loading, wakingUp, error, data, userEmail, onRefresh, onToggleLang, onLogout }) {
   const insets = useSafeAreaInsets();
@@ -39,14 +277,14 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
 
   if (loading && !data) {
     return (
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }}>
         {wakingUp ? (
-          <View style={styles.wakeCard}>
-            <Ionicons name="time-outline" size={20} color={COLORS.primary} />
+          <GlassCard variant="tint" radius={18} style={styles.gap12} contentStyle={styles.wakeCard}>
+            <Ionicons name="time-outline" size={20} color={COLORS.primaryContainer} />
             <Text style={styles.wakeText}>
               {isUr ? 'سرور جاگ رہا ہے، براہ کرم ایک منٹ انتظار کریں...' : 'Server is waking up, please wait up to a minute...'}
             </Text>
-          </View>
+          </GlassCard>
         ) : null}
         <SkeletonCard height={110} />
         <SkeletonCard height={100} />
@@ -57,14 +295,8 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
 
   if (error && !data?.plan) {
     return (
-      <View style={styles.centerCard}>
-        <View style={styles.errBox}>
-          <Ionicons name="cloud-offline" size={22} color={COLORS.error} />
-          <Text style={styles.errText}>{error}</Text>
-        </View>
-        <ScaleButton style={styles.primaryBtn} onPress={onRefresh}>
-          <Text style={styles.primaryText}>{t(lang, 'retry')}</Text>
-        </ScaleButton>
+      <View style={styles.centerCardWrap}>
+        <ErrorBanner error={error} lang={lang} onRetry={onRefresh} />
       </View>
     );
   }
@@ -72,16 +304,14 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
   const plan = data?.plan;
   if (!plan) {
     return (
-      <View style={styles.emptyCard}>
+      <GlassCard variant="default" style={styles.centerCardWrap} contentStyle={styles.emptyCard}>
         <View style={styles.emptyIcon}>
-          <Ionicons name="calendar-outline" size={38} color={COLORS.primary} />
+          <Ionicons name="calendar-outline" size={38} color={COLORS.primaryContainer} />
         </View>
         <Text style={[styles.emptyTitle, isUr && styles.urdu]}>{t(lang, 'noPlanToday')}</Text>
         <Text style={[styles.emptySub, isUr && styles.urdu]}>{t(lang, 'noPlanTodaySub')}</Text>
-        <ScaleButton style={styles.primaryBtn} onPress={onRefresh}>
-          <Text style={styles.primaryText}>{t(lang, 'retry')}</Text>
-        </ScaleButton>
-      </View>
+        <PrimaryButton title={t(lang, 'retry')} onPress={onRefresh} variant="teal" />
+      </GlassCard>
     );
   }
 
@@ -110,7 +340,7 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
       if (cur <= 0) {
         clearInterval(timerRef.current);
         setTimerRunning(false);
-        setRepsDone(r => Math.min(activeEx.reps || 10, r + 1));
+        setRepsDone((r) => Math.min(activeEx.reps || 10, r + 1));
         Speech.speak(isUr ? 'شاباش، آرام کریں' : 'Well done, relax', { language: isUr ? 'ur-PK' : 'en-US' });
         setHoldSec(target);
       }
@@ -145,279 +375,102 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
     }
   };
 
+  const handleSelectPain = (id) => {
+    setPainLevel(id);
+    if (id === 'sharp') {
+      Alert.alert('Stop Exercise', isUr ? 'تیز درد کی صورت میں فوراً ورزش روک دیں۔' : 'Stop immediately and inform your physiotherapist.');
+    }
+  };
+
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} colors={[COLORS.primary]} />}
     >
       {section === 'today' && (
-        <>
-          <View style={styles.warnCard}>
-            <Ionicons name="warning" size={18} color={COLORS.error} />
-            <Text style={[styles.warnText, isUr && styles.urdu]}>
-              {isUr ? plan.precautions_urdu : plan.precautions_english} · {t(lang, 'disclaimer')}
-            </Text>
-          </View>
-
-          <View style={styles.card}>
-            <View style={styles.between}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'todayProgress')}</Text>
-                <Text style={styles.subText}>
-                  {completedSet.size}/{exercises.length} · 🔥 {data?.streak ?? 0} {t(lang, 'streakLabel')}
-                </Text>
-              </View>
-              <ProgressRing pct={pct} />
-            </View>
-
-            <ScaleButton
-              style={[styles.primaryBtn, { marginTop: 14 }]}
-              onPress={() => Speech.speak(isUr ? plan.urdu_simple : plan.english_simple, { language: isUr ? 'ur-PK' : 'en-US', rate: 0.9 })}
-            >
-              <Ionicons name="volume-high" size={20} color="#fff" />
-              <Text style={styles.primaryText}>{t(lang, 'listenBtn')}</Text>
-            </ScaleButton>
-          </View>
-
-          {exercises.map(ex => {
-            const done = completedSet.has(ex.id);
-            return (
-              <ScaleButton key={ex.id} style={[styles.card, done && styles.doneCard]} onPress={() => openDetail(ex)} scaleTo={0.98}>
-                <View style={styles.between}>
-                  <ExerciseMedia exercise={ex} bodyArea={plan.body_area} size={66} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.timeTag}>{ex.time_of_day}</Text>
-                    <Text style={[styles.exTitle, isUr && styles.urdu]}>{isUr ? ex.title_ur : ex.title}</Text>
-                    <Text style={styles.subText}>{ex.sets} × {ex.reps} · {ex.hold_seconds}s</Text>
-                  </View>
-                  <Ionicons name={done ? 'checkmark-circle' : 'chevron-forward-circle-outline'} size={28} color={done ? COLORS.primary : COLORS.muted} />
-                </View>
-              </ScaleButton>
-            );
-          })}
-        </>
+        <PatientTodaySection
+          lang={lang}
+          plan={plan}
+          exercises={exercises}
+          completedSet={completedSet}
+          pct={pct}
+          streak={data?.streak ?? 0}
+          onOpenDetail={openDetail}
+        />
       )}
 
       {section === 'progress' && (
-        <>
-          <View style={styles.card}>
-            <View style={styles.between}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'weeklyProgress')}</Text>
-                <Text style={styles.subText}>
-                  🔥 {data?.streak ?? 0} {t(lang, 'streakLabel')} · {completedSet.size}/{exercises.length}
-                </Text>
-              </View>
-              <ProgressRing pct={pct} />
-            </View>
-            {Array.isArray(data?.weekly) && data.weekly.length > 0 && (
-              <View style={styles.weekRow}>
-                {data.weekly.map(w => {
-                  const h = w.total > 0 ? Math.max(8, Math.round((w.count / w.total) * 52)) : 8;
-                  return (
-                    <View key={w.date} style={styles.weekCol}>
-                      <View style={styles.barTrack}>
-                        <View style={[styles.barFill, { height: h }]} />
-                      </View>
-                      <Text style={styles.weekLbl}>{w.label}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </>
+        <PatientProgressSection
+          lang={lang}
+          streak={data?.streak ?? 0}
+          doneCount={completedSet.size}
+          totalCount={exercises.length}
+          pct={pct}
+          weekly={data?.weekly}
+        />
       )}
 
       {section === 'profile' && (
-        <>
-          {userEmail ? (
-            <View style={styles.card}>
-              <Text style={styles.title}>{isUr ? 'اکاؤنٹ' : 'Account'}</Text>
-              <Text style={styles.subText}>{userEmail}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.card}>
-            <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'reminderTitle')}</Text>
-            <View style={styles.presetRow}>
-              {REMINDER_PRESETS.map(p => {
-                const active = reminder?.hour === p.hour && reminder?.minute === p.minute;
-                return (
-                  <ScaleButton key={p.label} style={[styles.chip, active && styles.chipActive]} onPress={() => pickReminder(p)}>
-                    <Text style={[styles.chipText, active && { color: '#fff' }]}>{p.label}</Text>
-                  </ScaleButton>
-                );
-              })}
-            </View>
-          </View>
-
-          {onToggleLang && (
-            <ScaleButton style={[styles.secondaryBtn, { marginBottom: 12 }]} onPress={onToggleLang}>
-              <Ionicons name="language" size={20} color={COLORS.primary} />
-              <Text style={styles.secondaryText}>EN | اردو</Text>
-            </ScaleButton>
-          )}
-          {onLogout && (
-            <ScaleButton style={styles.primaryBtn} onPress={onLogout}>
-              <Ionicons name="log-out-outline" size={20} color="#fff" />
-              <Text style={styles.primaryText}>{isUr ? 'لاگ آؤٹ' : 'Log Out'}</Text>
-            </ScaleButton>
-          )}
-        </>
+        <PatientProfileSection
+          lang={lang}
+          userEmail={userEmail}
+          reminder={reminder}
+          onPickReminder={pickReminder}
+          onToggleLang={onToggleLang}
+          onLogout={onLogout}
+        />
       )}
 
-      <Modal visible={Boolean(activeEx)} animationType="slide" transparent>
-        <View style={styles.modalBg}>
-          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}>
-            {activeEx && (
-              <>
-                <View style={styles.between}>
-                  <Text style={[styles.title, { flex: 1 }, isUr && styles.urdu]}>
-                    {isUr ? activeEx.title_ur : activeEx.title}
-                  </Text>
-                  <TouchableOpacity onPress={() => { clearInterval(timerRef.current); setActiveEx(null); }}>
-                    <Ionicons name="close-circle" size={28} color={COLORS.muted} />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={{ alignItems: 'center', marginVertical: 10 }}>
-                  <ExerciseMedia exercise={activeEx} bodyArea={plan.body_area} size={110} />
-                </View>
-
-                <Text style={[styles.stepText, isUr && styles.urdu]}>
-                  {isUr ? activeEx.steps_ur : activeEx.steps_en}
-                </Text>
-
-                <View style={styles.warnCard}>
-                  <Ionicons name="warning" size={16} color={COLORS.error} />
-                  <Text style={[styles.warnText, isUr && styles.urdu]}>
-                    {isUr ? activeEx.pain_warning_ur : activeEx.pain_warning_en}
-                  </Text>
-                </View>
-
-                <View style={styles.timerBox}>
-                  <Text style={styles.clock}>{String(holdSec).padStart(2, '0')}s · {repsDone}/{activeEx.reps} reps</Text>
-                  <View style={styles.btnRow}>
-                    <ScaleButton style={[styles.softBtn, { flex: 1, justifyContent: 'center' }]} onPress={startHoldTimer}>
-                      <Ionicons name="timer" size={18} color={COLORS.primary} />
-                      <Text style={styles.softText}>{timerRunning ? '...' : 'Hold Timer'}</Text>
-                    </ScaleButton>
-                    <ScaleButton style={[styles.softBtn, { flex: 1, justifyContent: 'center' }]} onPress={() => setRepsDone(r => r + 1)}>
-                      <Ionicons name="add-circle" size={18} color={COLORS.primary} />
-                      <Text style={styles.softText}>+1 Rep</Text>
-                    </ScaleButton>
-                  </View>
-                </View>
-
-                <View style={styles.painRow}>
-                  {[
-                    { id: 'none', lbl: '😊 None' },
-                    { id: 'mild', lbl: '😐 Mild' },
-                    { id: 'sharp', lbl: '⚠️ Sharp' },
-                  ].map(p => (
-                    <ScaleButton
-                      key={p.id}
-                      style={[styles.chip, painLevel === p.id && styles.chipActive]}
-                      onPress={() => {
-                        setPainLevel(p.id);
-                        if (p.id === 'sharp') {
-                          Alert.alert('Stop Exercise', isUr ? 'تیز درد کی صورت میں فوراً ورزش روک دیں۔' : 'Stop immediately and inform your physiotherapist.');
-                        }
-                      }}
-                    >
-                      <Text style={[styles.chipText, painLevel === p.id && { color: '#fff' }]}>{p.lbl}</Text>
-                    </ScaleButton>
-                  ))}
-                </View>
-
-                <ScaleButton style={[styles.primaryBtn, { marginTop: 12 }]} onPress={() => markComplete(activeEx, painLevel)} disabled={savingDone}>
-                  <Ionicons name="checkmark-done" size={20} color="#fff" />
-                  <Text style={styles.primaryText}>{savingDone ? '...' : t(lang, 'markDone')}</Text>
-                </ScaleButton>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
+      <ExerciseDetailModal
+        lang={lang}
+        activeEx={activeEx}
+        bodyArea={plan.body_area}
+        holdSec={holdSec}
+        repsDone={repsDone}
+        timerRunning={timerRunning}
+        painLevel={painLevel}
+        savingDone={savingDone}
+        bottomInset={insets.bottom}
+        onClose={() => { clearInterval(timerRef.current); setActiveEx(null); }}
+        onStartTimer={startHoldTimer}
+        onIncrementRep={() => setRepsDone((r) => r + 1)}
+        onSelectPain={handleSelectPain}
+        onMarkDone={() => markComplete(activeEx, painLevel)}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
-  wakeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: COLORS.primaryTint,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 12,
-  },
-  wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primary },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 22,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.outline,
-    elevation: 2,
-    shadowColor: '#101A3A',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  doneCard: { borderColor: COLORS.primary, borderWidth: 1.5 },
-  warnCard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 14, marginBottom: 12 },
+  container: { flex: 1, paddingHorizontal: 16, paddingTop: 10 },
+  gap12: { marginBottom: 12 },
+  wakeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+  wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primaryContainer },
+  card: { padding: 16 },
+  doneBorder: { borderColor: COLORS.primary, borderWidth: 1.5 },
+  warnCard: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
+  warnModalBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.errorSoft, padding: 12, borderRadius: 14, marginBottom: 12 },
   warnText: { flex: 1, color: COLORS.errorText, fontFamily: FONTS.semiBold, fontSize: 13 },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   title: { fontFamily: FONTS.extraBold, fontSize: 18, color: COLORS.text },
   exTitle: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.text },
-  timeTag: { fontFamily: FONTS.bold, fontSize: 11, color: COLORS.primary },
+  timeTag: { fontFamily: FONTS.bold, fontSize: 11, color: COLORS.primaryContainer },
   subText: { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.muted, marginTop: 2 },
-  primaryBtn: {
-    width: '100%',
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.primary,
-    borderRadius: 28,
-    paddingHorizontal: 18,
-  },
-  primaryText: { fontFamily: FONTS.bold, color: '#fff', fontSize: 16 },
-  secondaryBtn: {
-    width: '100%',
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.card,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    borderRadius: 28,
-    paddingHorizontal: 18,
-  },
-  secondaryText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 16 },
   softBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.card,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: COLORS.primary,
     paddingHorizontal: 12,
     minHeight: 46,
     borderRadius: 23,
   },
-  softText: { fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 13 },
+  softText: { fontFamily: FONTS.bold, color: COLORS.primaryContainer, fontSize: 13 },
   weekRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 14 },
   weekCol: { alignItems: 'center', gap: 6 },
   barTrack: { width: 22, height: 56, borderRadius: 8, backgroundColor: COLORS.primaryTint, justifyContent: 'flex-end', overflow: 'hidden' },
@@ -425,20 +478,18 @@ const styles = StyleSheet.create({
   weekLbl: { fontFamily: FONTS.semiBold, fontSize: 11, color: COLORS.muted },
   presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: COLORS.primaryTint },
-  chipActive: { backgroundColor: COLORS.primary },
+  chipActive: { backgroundColor: COLORS.primaryContainer },
   chipText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.text },
-  emptyCard: { margin: 16, backgroundColor: COLORS.card, borderRadius: 24, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: COLORS.outline },
+  emptyCard: { padding: 28, alignItems: 'center' },
   emptyIcon: { width: 76, height: 76, borderRadius: 38, backgroundColor: COLORS.primaryTint, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   emptyTitle: { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.text, textAlign: 'center' },
   emptySub: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.muted, textAlign: 'center', marginTop: 6, marginBottom: 18 },
-  centerCard: { margin: 16, backgroundColor: COLORS.card, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: COLORS.outline },
-  errBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.errorSoft, padding: 14, borderRadius: 14, marginBottom: 14 },
-  errText: { flex: 1, fontFamily: FONTS.semiBold, color: COLORS.errorText, fontSize: 13 },
-  modalBg: { flex: 1, backgroundColor: 'rgba(16,26,58,0.45)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: COLORS.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20 },
+  centerCardWrap: { margin: 16 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(18, 54, 58, 0.42)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: COLORS.surfaceLow, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, borderTopWidth: 1, borderColor: '#FFFFFF' },
   stepText: { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.text, lineHeight: 24, marginBottom: 10 },
-  timerBox: { backgroundColor: COLORS.card, borderRadius: 18, padding: 14, alignItems: 'center', gap: 10, borderWidth: 1, borderColor: COLORS.outline },
-  clock: { fontFamily: FONTS.extraBold, fontSize: 24, color: COLORS.primary },
+  timerBox: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, alignItems: 'center', gap: 10, borderWidth: 1, borderColor: COLORS.primaryTintStrong },
+  clock: { fontFamily: FONTS.extraBold, fontSize: 24, color: COLORS.primaryContainer },
   btnRow: { flexDirection: 'row', gap: 10, width: '100%' },
   painRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
   urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },

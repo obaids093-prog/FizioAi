@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -17,18 +19,20 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
 import { resetPassword, signIn, signUp } from '../services/supabaseAuth';
 import HeroLogo from '../components/HeroLogo';
+import LoginAmbientBackground from '../components/LoginAmbientBackground';
+import GlassCard from '../components/GlassCard';
+import { logLoginAnim } from '../utils/loginAnimDebug';
 import {
   AnimatedCtaButton,
   AuthInput,
-  AuthSuccessCard,
   ForgotEnvelopeIllustration,
   PasswordStrengthMeter,
   SlidingAuthSwitch,
@@ -51,28 +55,24 @@ function computeStrength(pw) {
   if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
   if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score += 1;
 
-  if (score <= 1) return { score: 1, label: 'Weak password', labelUr: 'کمزور پاس ورڈ', color: COLORS.error };
+  if (score <= 1) return { score: 1, label: 'Weak password', labelUr: 'کمزور پاس ورڈ', color: COLORS.errorText };
   if (score === 2) return { score: 2, label: 'Fair password', labelUr: 'درمیانہ پاس ورڈ', color: COLORS.primaryContainer };
-  if (score === 3) return { score: 3, label: 'Good password', labelUr: 'اچھا پاس ورڈ', color: COLORS.primary };
-  return { score: 4, label: 'Strong password', labelUr: 'مضبوط پاس ورڈ', color: COLORS.primary };
+  if (score === 3) return { score: 3, label: 'Good password', labelUr: 'اچھا پاس ورڈ', color: COLORS.primaryContainer };
+  return { score: 4, label: 'Strong password', labelUr: 'مضبوط پاس ورڈ', color: COLORS.primaryContainer };
 }
 
 const HERO_COPY = {
-  success: {
-    en: { title: 'All aligned', sub: 'Your FizioAI workspace is verified' },
-    ur: { title: 'سب تیار ہے', sub: 'آپ کا فزیو اے آئی اکاؤنٹ تصدیق شدہ ہے' },
-  },
   signup: {
-    en: { title: 'Create account', sub: 'Start guided physiotherapy plans today' },
-    ur: { title: 'نیا اکاؤنٹ بنائیں', sub: 'آج ہی رہنمائی شدہ فزیوتھراپی پلان شروع کریں' },
+    en: { lead: 'Create', highlight: 'Account', sub: 'Start guided physiotherapy plans today' },
+    ur: { lead: 'نیا اکاؤنٹ', highlight: 'بنائیں', sub: 'آج ہی رہنمائی شدہ فزیوتھراپی پلان شروع کریں' },
   },
   reset: {
-    en: { title: 'Reset password', sub: 'We will send a recovery link to your email' },
-    ur: { title: 'پاس ورڈ ری سیٹ', sub: 'ہم آپ کے ای میل پر لنک بھیجیں گے' },
+    en: { lead: 'Reset', highlight: 'Password', sub: 'We will send a recovery link to your email' },
+    ur: { lead: 'پاس ورڈ', highlight: 'ری سیٹ', sub: 'ہم آپ کے ای میل پر لنک بھیجیں گے' },
   },
   login: {
-    en: { title: 'Welcome back', sub: 'Sign in to your FizioAI clinic account' },
-    ur: { title: 'خوش آمدید', sub: 'اپنے فزیو اے آئی اکاؤنٹ میں لاگ ان کریں' },
+    en: { lead: 'Welcome', highlight: 'Back', sub: 'Sign in to your FizioAI clinic account' },
+    ur: { lead: 'خوش', highlight: 'آمدید', sub: 'اپنے فزیو اے آئی اکاؤنٹ میں لاگ ان کریں' },
   },
 };
 
@@ -122,33 +122,123 @@ function validateForm({ mode, email, password, fullName, isUr }) {
   return null;
 }
 
+function AnimatedTitleWord({ text, index, isHighlight, shimmerDelay, isUr, triggerKey }) {
+  const reducedMotion = useReducedMotion();
+  const opacity = useSharedValue(reducedMotion ? 1 : 0);
+  const translateY = useSharedValue(reducedMotion ? 0 : 12);
+  const shimmerX = useSharedValue(-60);
+  const shimmerOp = useSharedValue(0);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      opacity.value = 1;
+      translateY.value = 0;
+      shimmerOp.value = 0;
+      return;
+    }
+
+    opacity.value = 0;
+    translateY.value = 12;
+    const delay = index * 75;
+    logLoginAnim('title_word_reveal', `"${text}" delay=${delay}ms`);
+    opacity.value = withDelay(delay, withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }));
+    translateY.value = withDelay(delay, withSpring(0, { damping: 16, stiffness: 170 }));
+
+    if (isHighlight) {
+      logLoginAnim('title_highlight_shimmer', `"${text}" single sweep at ${shimmerDelay}ms`);
+      shimmerX.value = -50;
+      shimmerOp.value = 0;
+      shimmerOp.value = withDelay(
+        shimmerDelay,
+        withSequence(
+          withTiming(0.85, { duration: 140 }),
+          withTiming(0.85, { duration: 360 }),
+          withTiming(0, { duration: 180 })
+        )
+      );
+      shimmerX.value = withDelay(
+        shimmerDelay,
+        withTiming(130, { duration: 680, easing: Easing.inOut(Easing.ease) })
+      );
+    }
+  }, [triggerKey, text, index, isHighlight, shimmerDelay, reducedMotion, opacity, translateY, shimmerX, shimmerOp]);
+
+  const wordStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  const shimmerStyle = useAnimatedStyle(() => ({
+    opacity: shimmerOp.value,
+    transform: [{ translateX: shimmerX.value }, { skewX: '-20deg' }],
+  }));
+
+  return (
+    <Animated.View style={[styles.wordWrap, wordStyle]}>
+      <Text style={[styles.heroTitle, isHighlight && styles.heroHighlight, isUr && styles.urduTitle]}>
+        {text}
+      </Text>
+      {isHighlight && (
+        <Animated.View pointerEvents="none" style={[styles.shimmerSweep, shimmerStyle]}>
+          <LinearGradient
+            colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.75)', 'rgba(255,255,255,0)']}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      )}
+    </Animated.View>
+  );
+}
+
+function TitleReveal({ lead, highlight, isUr, triggerKey }) {
+  const leadWords = useMemo(() => (lead || '').split(' ').filter(Boolean), [lead]);
+  const shimmerDelay = (leadWords.length + 1) * 75 + 120;
+
+  return (
+    <View style={[styles.titleLine, isUr && styles.titleLineRtl]}>
+      {leadWords.map((word, i) => (
+        <AnimatedTitleWord
+          key={`${triggerKey}-w-${i}`}
+          text={word}
+          index={i}
+          isHighlight={false}
+          shimmerDelay={shimmerDelay}
+          isUr={isUr}
+          triggerKey={triggerKey}
+        />
+      ))}
+      <AnimatedTitleWord
+        key={`${triggerKey}-hl`}
+        text={highlight}
+        index={leadWords.length}
+        isHighlight
+        shimmerDelay={shimmerDelay}
+        isUr={isUr}
+        triggerKey={triggerKey}
+      />
+    </View>
+  );
+}
+
 function AuthHeroSection({
   topInset,
   mode,
   lang,
   isUr,
-  aligned,
+  emailValid,
+  passwordValid,
+  loading,
+  success,
+  shakeKey,
   heroCopy,
-  heroAnimStyle,
+  langAnimStyle,
   onBack,
   onToggleLang,
 }) {
   return (
-    <Animated.View style={[styles.hero, { paddingTop: topInset + 14 }, heroAnimStyle]}>
-      <View style={styles.heroGradClip}>
-        <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
-          <Defs>
-            <LinearGradient id="authHeroGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#1E3FAE" />
-              <Stop offset="1" stopColor="#122A7A" />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="100" fill="url(#authHeroGrad)" />
-        </Svg>
-        <View style={styles.rippleOuter} />
-        <View style={styles.rippleInner} />
-      </View>
-
+    <View style={[styles.hero, { paddingTop: topInset + 14 }]}>
       <View style={[styles.heroTop, mode !== 'reset' && { justifyContent: 'flex-end' }]}>
         {mode === 'reset' && (
           <TouchableOpacity
@@ -156,11 +246,11 @@ function AuthHeroSection({
             onPress={onBack}
             accessibilityLabel="Back to Log In"
           >
-            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+            <Ionicons name="arrow-back" size={20} color={COLORS.text} />
           </TouchableOpacity>
         )}
-        <View style={styles.langSwitchTrack}>
-          <Ionicons name="language" size={16} color={COLORS.primaryTint} style={{ marginLeft: 6 }} />
+        <GlassCard variant="pill" radius={999} contentStyle={styles.langSwitchTrack}>
+          <Ionicons name="language" size={16} color={COLORS.primaryContainer} style={{ marginLeft: 6 }} />
           <TouchableOpacity
             style={[styles.langChip, lang === 'en' && styles.langChipActive]}
             onPress={() => { if (lang !== 'en') onToggleLang(); }}
@@ -173,29 +263,42 @@ function AuthHeroSection({
           >
             <Text style={[styles.langChipText, lang === 'ur' && styles.langChipTextActive]}>اردو</Text>
           </TouchableOpacity>
-        </View>
+        </GlassCard>
       </View>
 
-      <HeroLogo aligned={aligned} />
+      <HeroLogo
+        emailValid={emailValid}
+        passwordValid={passwordValid}
+        loading={loading}
+        success={success}
+        shakeKey={shakeKey}
+      />
 
-      <Text style={[styles.heroTitle, isUr && styles.urduTitle]}>{heroCopy.title}</Text>
-      <Text style={[styles.heroSub, isUr && styles.urduBody]}>{heroCopy.sub}</Text>
-    </Animated.View>
+      <Animated.View style={[styles.titleBlock, langAnimStyle]}>
+        <TitleReveal
+          lead={heroCopy.lead}
+          highlight={heroCopy.highlight}
+          isUr={isUr}
+          triggerKey={`${mode}-${lang}`}
+        />
+        <Text style={[styles.heroSub, isUr && styles.urduBody]}>{heroCopy.sub}</Text>
+      </Animated.View>
+    </View>
   );
 }
 
-function AuthFormBanners({ errorMsg, infoMsg, errBannerStyle }) {
+function AuthFormBanners({ errorMsg, infoMsg }) {
   return (
     <>
       {errorMsg ? (
-        <Animated.View style={[styles.errBanner, errBannerStyle]}>
-          <Ionicons name="alert-circle" size={20} color={COLORS.error} />
+        <View style={styles.errBanner}>
+          <Ionicons name="alert-circle" size={20} color={COLORS.errorText} />
           <Text style={styles.errBannerText}>{errorMsg}</Text>
-        </Animated.View>
+        </View>
       ) : null}
       {infoMsg ? (
         <View style={styles.infoBanner}>
-          <Ionicons name="checkmark-circle" size={20} color={COLORS.primary} />
+          <Ionicons name="checkmark-circle" size={20} color={COLORS.primaryContainer} />
           <Text style={styles.infoBannerText}>{infoMsg}</Text>
         </View>
       ) : null}
@@ -208,7 +311,7 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
   const reducedMotion = useReducedMotion();
   const isUr = lang === 'ur';
 
-  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset' | 'success'
+  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset'
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -219,37 +322,38 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
   const [infoMsg, setInfoMsg] = useState('');
   const [shakeKey, setShakeKey] = useState(0);
   const [pendingSession, setPendingSession] = useState(null);
-  const transitionTimerRef = useRef(null);
+  const sessionRef = useRef(null);
 
-  // Staggered entrance shared values
-  const heroOpacity = useSharedValue(reducedMotion ? 1 : 0);
-  const heroY = useSharedValue(reducedMotion ? 0 : -14);
+  // Glass card spring entrance + error horizontal shake
   const cardOpacity = useSharedValue(reducedMotion ? 1 : 0);
-  const cardY = useSharedValue(reducedMotion ? 0 : 28);
+  const cardY = useSharedValue(reducedMotion ? 0 : 30);
+  const cardShakeX = useSharedValue(0);
 
-  // Mode cross-fade & 16px slide
+  // Mode cross-fade & 16px slide, plus smooth EN <-> Urdu morph
   const formOpacity = useSharedValue(1);
   const formSlideX = useSharedValue(0);
-  const errShakeX = useSharedValue(0);
+  const langMorph = useSharedValue(1);
+  const screenFade = useSharedValue(1);
 
   useEffect(() => {
     if (reducedMotion) return;
-    heroOpacity.value = withTiming(1, { duration: 320 });
-    heroY.value = withSpring(0, { damping: 18, stiffness: 160 });
-    cardOpacity.value = withDelay(90, withTiming(1, { duration: 340 }));
-    cardY.value = withDelay(90, withSpring(0, { damping: 18, stiffness: 150 }));
-  }, [reducedMotion, heroOpacity, heroY, cardOpacity, cardY]);
+    logLoginAnim('form_card_entrance', 'spring slide up');
+    cardOpacity.value = withDelay(80, withTiming(1, { duration: 340 }));
+    cardY.value = withDelay(80, withSpring(0, { damping: 16, stiffness: 150 }));
+  }, [reducedMotion, cardOpacity, cardY]);
 
-  useEffect(() => () => clearTimeout(transitionTimerRef.current), []);
-
-  const heroAnimStyle = useAnimatedStyle(() => ({
-    opacity: heroOpacity.value,
-    transform: [{ translateY: heroY.value }],
-  }));
+  const handleToggleLang = () => {
+    logLoginAnim('language_morph', `${lang} -> ${lang === 'en' ? 'ur' : 'en'}`);
+    if (!reducedMotion) {
+      langMorph.value = 0.25;
+      langMorph.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
+    }
+    onToggleLang();
+  };
 
   const cardAnimStyle = useAnimatedStyle(() => ({
     opacity: cardOpacity.value,
-    transform: [{ translateY: cardY.value }],
+    transform: [{ translateY: cardY.value }, { translateX: cardShakeX.value }],
   }));
 
   const formAnimStyle = useAnimatedStyle(() => ({
@@ -257,16 +361,23 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
     transform: [{ translateX: formSlideX.value }],
   }));
 
-  const errBannerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: errShakeX.value }],
+  const langAnimStyle = useAnimatedStyle(() => ({
+    opacity: langMorph.value,
   }));
 
+  const rootFadeStyle = useAnimatedStyle(() => ({
+    flex: 1,
+    opacity: screenFade.value,
+  }));
+
+  const emailValid = isValidEmail(email);
+  const passwordValid = password.length >= 8;
   const strength = useMemo(() => computeStrength(password), [password]);
-  const isFormAligned = isValidEmail(email) && password.length >= 8;
   const heroCopy = getHeroCopy(mode, isUr);
   const btnCopy = getButtonCopy(mode, isUr);
 
   const triggerErrorFeedback = (msg, field = '') => {
+    logLoginAnim('error_shake_and_coral_flash', `field=${field || 'form'}`);
     setErrorMsg(msg);
     setErrorField(field);
     setShakeKey((k) => k + 1);
@@ -274,7 +385,7 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
     }
     if (!reducedMotion) {
-      errShakeX.value = withSequence(
+      cardShakeX.value = withSequence(
         withTiming(-8, { duration: 45 }),
         withTiming(8, { duration: 45 }),
         withTiming(-6, { duration: 45 }),
@@ -286,6 +397,7 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
 
   const switchMode = (nextMode) => {
     if (nextMode === mode) return;
+    logLoginAnim('mode_switch_slide', `${mode} -> ${nextMode} (16px)`);
     setErrorMsg('');
     setErrorField('');
     setInfoMsg('');
@@ -299,16 +411,22 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
     setMode(nextMode);
   };
 
-  const completeAuthSuccess = (session) => {
+  const handleAuthSuccess = (session) => {
+    sessionRef.current = session;
     setPendingSession(session);
-    setMode('success');
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
-    transitionTimerRef.current = setTimeout(() => {
-      onAuthenticated(session);
-    }, 1150);
+    if (!reducedMotion) {
+      screenFade.value = withDelay(280, withTiming(0.82, { duration: 240 }));
+    }
   };
+
+  const handleRippleComplete = useCallback(() => {
+    if (sessionRef.current) {
+      onAuthenticated(sessionRef.current);
+    }
+  }, [onAuthenticated]);
 
   const handleSubmit = async () => {
     setErrorMsg('');
@@ -336,7 +454,7 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
       if (mode === 'signup') {
         const res = await signUp({ email: trimmedEmail, password, fullName, role: 'physio' });
         if (res.access_token) {
-          completeAuthSuccess(res);
+          handleAuthSuccess(res);
           return;
         }
         setInfoMsg(
@@ -348,224 +466,202 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
         return;
       }
       const session = await signIn({ email: trimmedEmail, password });
-      completeAuthSuccess(session);
+      handleAuthSuccess(session);
     } catch (err) {
-      triggerErrorFeedback(err.message || (isUr ? 'ای میل یا پاس ورڈ غلط ہے' : 'Wrong email or password'));
+      triggerErrorFeedback(
+        err.message || (isUr ? 'ای میل یا پاس ورڈ غلط ہے' : 'Wrong email or password'),
+        'password'
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <LoginAmbientBackground
+      success={Boolean(pendingSession)}
+      onRippleComplete={handleRippleComplete}
     >
-      <ScrollView
-        contentContainerStyle={{
-          flexGrow: 1,
-          paddingBottom: Math.max(insets.bottom, 16) + 24,
-        }}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        <AuthHeroSection
-          topInset={insets.top}
-          mode={mode}
-          lang={lang}
-          isUr={isUr}
-          aligned={isFormAligned || mode === 'success'}
-          heroCopy={heroCopy}
-          heroAnimStyle={heroAnimStyle}
-          onBack={() => switchMode('login')}
-          onToggleLang={onToggleLang}
-        />
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.bgMint} />
+      <Animated.View style={rootFadeStyle}>
+        <KeyboardAvoidingView
+          style={styles.root}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingBottom: Math.max(insets.bottom, 16) + 24,
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <AuthHeroSection
+              topInset={insets.top}
+              mode={mode}
+              lang={lang}
+              isUr={isUr}
+              emailValid={emailValid}
+              passwordValid={passwordValid}
+              loading={loading}
+              success={Boolean(pendingSession)}
+              shakeKey={shakeKey}
+              heroCopy={heroCopy}
+              langAnimStyle={langAnimStyle}
+              onBack={() => switchMode('login')}
+              onToggleLang={handleToggleLang}
+            />
 
-        {/* Overlapping White Form Card (-40px, 32px radius) */}
-        <Animated.View style={[styles.cardWrap, cardAnimStyle]}>
-          <View style={styles.card}>
-            {mode === 'success' ? (
-              <AuthSuccessCard
-                isUr={isUr}
-                onContinue={() => {
-                  clearTimeout(transitionTimerRef.current);
-                  if (pendingSession) onAuthenticated(pendingSession);
-                }}
-              />
-            ) : (
-              <Animated.View style={[styles.formStack, formAnimStyle]}>
-                {mode !== 'reset' && (
-                  <SlidingAuthSwitch
-                    mode={mode}
-                    loginLabel={t(lang, 'login')}
-                    signupLabel={t(lang, 'signup')}
-                    onSwitch={switchMode}
-                  />
-                )}
+            <Animated.View style={[styles.cardWrap, cardAnimStyle, langAnimStyle]}>
+              <GlassCard variant="elevated" intensity={42} radius={28} contentStyle={styles.card}>
+                <Animated.View style={[styles.formStack, formAnimStyle]}>
+                  {mode !== 'reset' && (
+                    <SlidingAuthSwitch
+                      mode={mode}
+                      loginLabel={t(lang, 'login')}
+                      signupLabel={t(lang, 'signup')}
+                      onSwitch={switchMode}
+                      staggerIndex={0}
+                    />
+                  )}
 
-                <AuthFormBanners
-                  errorMsg={errorMsg}
-                  infoMsg={infoMsg}
-                  errBannerStyle={errBannerStyle}
-                />
+                  <AuthFormBanners errorMsg={errorMsg} infoMsg={infoMsg} />
 
-                {mode === 'reset' && (
-                  <>
-                    <ForgotEnvelopeIllustration />
-                    <Text style={[styles.resetDesc, isUr && styles.urduBody]}>
-                      {isUr
-                        ? 'اپنے فزیو اے آئی اکاؤنٹ سے منسلک ای میل درج کریں۔'
-                        : 'Enter the email linked to your FizioAI clinic or patient account.'}
-                    </Text>
-                  </>
-                )}
+                  {mode === 'reset' && (
+                    <>
+                      <ForgotEnvelopeIllustration />
+                      <Text style={[styles.resetDesc, isUr && styles.urduBody]}>
+                        {isUr
+                          ? 'اپنے فزیو اے آئی اکاؤنٹ سے منسلک ای میل درج کریں۔'
+                          : 'Enter the email linked to your FizioAI clinic account.'}
+                      </Text>
+                    </>
+                  )}
 
-                {mode === 'signup' && (
+                  {mode === 'signup' && (
+                    <AuthInput
+                      label={t(lang, 'fullName')}
+                      icon="person-outline"
+                      value={fullName}
+                      onChangeText={setFullName}
+                      placeholder={isUr ? 'اپنا پورا نام درج کریں' : 'Enter your full name'}
+                      hasError={errorField === 'name'}
+                      shakeKey={shakeKey}
+                      staggerIndex={1}
+                      isUr={isUr}
+                    />
+                  )}
+
                   <AuthInput
-                    label={t(lang, 'fullName')}
-                    icon="person-outline"
-                    value={fullName}
-                    onChangeText={setFullName}
-                    placeholder={isUr ? 'مثال: ڈاکٹر ثنا طارق' : 'Dr. Sana Tariq'}
-                    hasError={errorField === 'name'}
+                    label={isUr ? 'ای میل' : 'Email address'}
+                    icon="mail-outline"
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder={isUr ? 'اپنا ای میل درج کریں' : 'Enter your email address'}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    hasError={errorField === 'email'}
                     shakeKey={shakeKey}
-                    staggerIndex={0}
+                    staggerIndex={mode === 'signup' ? 2 : 1}
                     isUr={isUr}
                   />
-                )}
 
-                <AuthInput
-                  label={isUr ? 'ای میل' : 'Email address'}
-                  icon="mail-outline"
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="name@clinic.com"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  hasError={errorField === 'email'}
-                  shakeKey={shakeKey}
-                  staggerIndex={1}
-                  isUr={isUr}
-                />
+                  {mode !== 'reset' && (
+                    <AuthInput
+                      label={t(lang, 'password')}
+                      icon="lock-closed-outline"
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder="••••••••"
+                      secureTextEntry={!showPassword}
+                      hasError={errorField === 'password'}
+                      shakeKey={shakeKey}
+                      staggerIndex={mode === 'signup' ? 3 : 2}
+                      isUr={isUr}
+                      rightToggle={(
+                        <TouchableOpacity
+                          onPress={() => setShowPassword((v) => !v)}
+                          style={styles.eyeBtn}
+                          accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          <Ionicons
+                            name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                            size={20}
+                            color={COLORS.muted}
+                          />
+                        </TouchableOpacity>
+                      )}
+                    />
+                  )}
 
-                {mode !== 'reset' && (
-                  <AuthInput
-                    label={t(lang, 'password')}
-                    icon="lock-closed-outline"
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="••••••••"
-                    secureTextEntry={!showPassword}
-                    hasError={errorField === 'password'}
-                    shakeKey={shakeKey}
-                    staggerIndex={2}
-                    isUr={isUr}
-                    rightToggle={(
-                      <TouchableOpacity
-                        onPress={() => setShowPassword((v) => !v)}
-                        style={styles.eyeBtn}
-                        accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        <Ionicons
-                          name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                          size={20}
-                          color={COLORS.muted}
-                        />
-                      </TouchableOpacity>
-                    )}
+                  {mode === 'signup' && (
+                    <PasswordStrengthMeter password={password} strength={strength} isUr={isUr} />
+                  )}
+
+                  {mode === 'login' && (
+                    <TouchableOpacity
+                      style={[styles.forgotLinkWrap, isUr && { alignSelf: 'flex-start' }]}
+                      onPress={() => switchMode('reset')}
+                    >
+                      <Text style={styles.forgotLinkText}>{t(lang, 'resetPassword')}</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <AnimatedCtaButton
+                    label={btnCopy.idle}
+                    loadingLabel={btnCopy.loading}
+                    loading={loading}
+                    onPress={handleSubmit}
+                    staggerIndex={mode === 'signup' ? 4 : 3}
                   />
-                )}
 
-                {mode === 'signup' && (
-                  <PasswordStrengthMeter password={password} strength={strength} isUr={isUr} />
-                )}
-
-                {mode === 'login' && (
-                  <TouchableOpacity style={styles.forgotLinkWrap} onPress={() => switchMode('reset')}>
-                    <Text style={styles.forgotLinkText}>{t(lang, 'resetPassword')}</Text>
-                  </TouchableOpacity>
-                )}
-
-                <AnimatedCtaButton
-                  label={btnCopy.idle}
-                  loadingLabel={btnCopy.loading}
-                  loading={loading}
-                  onPress={handleSubmit}
-                />
-
-                {mode === 'reset' ? (
-                  <TouchableOpacity style={styles.backToLoginLink} onPress={() => switchMode('login')}>
-                    <Text style={styles.forgotLinkText}>
-                      {isUr ? 'لاگ ان پر واپس جائیں' : 'Back to Log In'}
-                    </Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.trustRow}>
-                    <Ionicons name="shield-checkmark-outline" size={16} color={COLORS.primary} />
-                    <Text style={styles.trustText}>
-                      {isUr ? 'کلینک معیار کی محفوظ انکرپشن' : 'Encrypted, clinic grade security'}
-                    </Text>
-                  </View>
-                )}
-              </Animated.View>
-            )}
-          </View>
-        </Animated.View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+                  {mode === 'reset' ? (
+                    <TouchableOpacity style={styles.backToLoginLink} onPress={() => switchMode('login')}>
+                      <Text style={styles.forgotLinkText}>
+                        {isUr ? 'لاگ ان پر واپس جائیں' : 'Back to Log In'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={[styles.trustRow, isUr && { flexDirection: 'row-reverse' }]}>
+                      <Ionicons name="shield-checkmark-outline" size={16} color={COLORS.primaryContainer} />
+                      <Text style={styles.trustText}>
+                        {isUr ? 'کلینک معیار کی محفوظ انکرپشن' : 'Encrypted, clinic grade security'}
+                      </Text>
+                    </View>
+                  )}
+                </Animated.View>
+              </GlassCard>
+            </Animated.View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Animated.View>
+    </LoginAmbientBackground>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.bg,
   },
   hero: {
     paddingHorizontal: 20,
-    paddingBottom: 64,
+    paddingBottom: 20,
     alignItems: 'center',
-    overflow: 'hidden',
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
-  },
-  heroGradClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
-    overflow: 'hidden',
-    alignItems: 'center',
-  },
-  rippleOuter: {
-    position: 'absolute',
-    top: 44,
-    width: 310,
-    height: 310,
-    borderRadius: 155,
-    borderWidth: 1,
-    borderColor: 'rgba(220, 230, 250, 0.08)',
-  },
-  rippleInner: {
-    position: 'absolute',
-    top: 84,
-    width: 230,
-    height: 230,
-    borderRadius: 115,
-    borderWidth: 1,
-    borderColor: 'rgba(220, 230, 250, 0.14)',
   },
   heroTop: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 18,
+    marginBottom: 12,
   },
   backIconBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(50, 86, 199, 0.85)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -573,8 +669,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(50, 86, 199, 0.85)',
     gap: 4,
   },
   langChip: {
@@ -585,53 +679,71 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   langChipActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.primaryContainer,
   },
   langChipText: {
-    fontFamily: FONTS.semiBold,
+    fontFamily: FONTS.bold,
     fontSize: 12,
-    color: '#FFFFFF',
+    color: COLORS.text,
   },
   langChipTextActive: {
-    color: COLORS.primary,
+    color: '#FFFFFF',
+  },
+  titleBlock: {
+    alignItems: 'center',
+  },
+  titleLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  titleLineRtl: {
+    flexDirection: 'row-reverse',
+  },
+  wordWrap: {
+    position: 'relative',
+    overflow: 'hidden',
+    borderRadius: 8,
+  },
+  shimmerSweep: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 44,
   },
   heroTitle: {
     fontFamily: FONTS.extraBold,
-    fontSize: 28,
-    lineHeight: 36,
-    color: '#FFFFFF',
+    fontSize: 30,
+    lineHeight: 38,
+    color: COLORS.text,
     textAlign: 'center',
-    marginBottom: 4,
+  },
+  heroHighlight: {
+    color: COLORS.primaryContainer,
   },
   heroSub: {
     fontFamily: FONTS.regular,
     fontSize: 15,
     lineHeight: 22,
-    color: COLORS.primaryTint,
+    color: COLORS.muted,
     textAlign: 'center',
   },
   urduTitle: {
     fontFamily: FONTS.urduBold,
     fontSize: 24,
-    lineHeight: 44,
+    lineHeight: 46,
   },
   urduBody: {
     fontFamily: FONTS.urduRegular,
     lineHeight: 30,
   },
   cardWrap: {
-    paddingHorizontal: 16,
-    marginTop: -40,
+    paddingHorizontal: 18,
   },
   card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 32,
     padding: 20,
-    shadowColor: '#122A7A',
-    shadowOpacity: 0.1,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
   },
   formStack: {
     gap: 14,
@@ -646,7 +758,7 @@ const styles = StyleSheet.create({
   forgotLinkText: {
     fontFamily: FONTS.semiBold,
     fontSize: 13,
-    color: COLORS.primary,
+    color: COLORS.primaryContainer,
   },
   backToLoginLink: {
     alignSelf: 'center',
@@ -689,7 +801,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: FONTS.semiBold,
     fontSize: 13,
-    color: COLORS.primary,
+    color: COLORS.primaryContainer,
   },
   trustRow: {
     flexDirection: 'row',

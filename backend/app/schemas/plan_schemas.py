@@ -1,6 +1,6 @@
 import html
 import re
-from typing import List, Literal, Optional
+from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -121,3 +121,76 @@ class CompletionRequest(BaseModel):
     pain_level: Literal["none", "mild", "sharp"] = "none"
     share_token: Optional[str] = Field(default=None, max_length=128)
     completed: bool = True
+
+
+def _clean_body_area_or_condition(v: Any) -> str:
+    raw = sanitize_text(str(v or "general"), 60)
+    low = raw.lower()
+    if low in ALLOWED_BODY_AREAS:
+        return low
+    return raw or "general"
+
+
+class PatientCreateRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=80)
+    age: Optional[int] = Field(default=None, ge=0, le=120)
+    phone: str = Field(default="", max_length=32)
+    body_area: str = Field(default="knee", max_length=60)
+    notes: str = Field(default="", max_length=1000)
+
+    @field_validator("full_name", "phone", "notes", mode="before")
+    @classmethod
+    def clean_patient_text(cls, v):
+        return sanitize_text(str(v or ""), 1000)
+
+    @field_validator("body_area", mode="before")
+    @classmethod
+    def clean_patient_area(cls, v):
+        return _clean_body_area_or_condition(v)
+
+
+class PatientUpdateRequest(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    age: Optional[int] = Field(default=None, ge=0, le=120)
+    phone: Optional[str] = Field(default=None, max_length=32)
+    body_area: Optional[str] = Field(default=None, max_length=60)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("full_name", "phone", "notes", mode="before")
+    @classmethod
+    def clean_patient_upd(cls, v):
+        if v is None:
+            return None
+        return sanitize_text(str(v), 1000)
+
+    @field_validator("body_area", mode="before")
+    @classmethod
+    def clean_patient_area_upd(cls, v):
+        if v is None:
+            return None
+        return _clean_body_area_or_condition(v)
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    clinic_name: Optional[str] = Field(default=None, max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=32)
+    specialization: Optional[str] = Field(default=None, max_length=100)
+    registration_number: Optional[str] = Field(default=None, max_length=60)
+    default_language: Optional[Literal["en", "ur"]] = None
+    whatsapp_template: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("full_name", "clinic_name", "phone", "specialization", "registration_number", "whatsapp_template", mode="before")
+    @classmethod
+    def clean_prof(cls, v):
+        if v is None:
+            return None
+        return sanitize_text(str(v), 1000)
+
+
+class DuplicatePlanRequest(BaseModel):
+    target_patient_id: str = Field(min_length=10, max_length=64)
+
+
+class ExtendShareRequest(BaseModel):
+    days: int = Field(default=30, ge=1, le=365)
