@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +17,14 @@ import GlassCard from '../components/GlassCard';
 import PrimaryButton from '../components/PrimaryButton';
 import ErrorBanner from '../components/ErrorBanner';
 import { AnimatedEnter } from '../components/AnimatedPrimitives';
+import CelebrationBurst from '../components/CelebrationBurst';
+
+const SENIOR_KEY = 'fizio_senior_mode';
+
+function getSeniorToggleLabel(isUr, seniorMode) {
+  if (isUr) return seniorMode ? 'بڑا فونٹ آن' : 'بڑا فونٹ (Aa+)';
+  return seniorMode ? 'Senior Mode: ON' : 'Senior View (Aa+)';
+}
 
 const REMINDER_PRESETS = [
   { label: '08:00 AM', hour: 8, minute: 0 },
@@ -29,29 +39,67 @@ const PAIN_OPTIONS = [
   { id: 'sharp', lbl: '⚠️ Sharp' },
 ];
 
-function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak, onOpenDetail }) {
+function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak, seniorMode, onToggleSenior, onOpenDetail }) {
   const isUr = lang === 'ur';
   return (
     <>
       <AnimatedEnter index={0}>
-        <GlassCard variant="warning" radius={20} style={styles.gap12} contentStyle={styles.warnCard}>
-          <Ionicons name="warning" size={18} color={COLORS.errorText} />
-          <Text style={[styles.warnText, isUr && styles.urdu]}>
+        <View style={[styles.accessRow, isUr && styles.rowReverse]}>
+          <ScaleButton
+            style={[styles.seniorPill, seniorMode && styles.seniorPillActive]}
+            onPress={onToggleSenior}
+            accessibilityLabel="Toggle Senior Care large font mode"
+          >
+            <Ionicons
+              name="text"
+              size={15}
+              color={seniorMode ? '#FFFFFF' : COLORS.primaryContainer}
+            />
+            <Text style={[styles.seniorPillText, seniorMode && styles.seniorPillTextActive]}>
+              {getSeniorToggleLabel(isUr, seniorMode)}
+            </Text>
+          </ScaleButton>
+
+          {pct === 100 ? (
+            <View style={styles.milestonePill}>
+              <Ionicons name="trophy" size={14} color={COLORS.coralText} />
+              <Text style={styles.milestoneText}>
+                {isUr ? 'آج کا ہدف مکمل' : 'Daily Goal Complete'}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <GlassCard
+          variant="warning"
+          radius={20}
+          style={[styles.gap12, seniorMode && styles.seniorContrastCard]}
+          contentStyle={styles.warnCard}
+        >
+          <Ionicons name="warning" size={seniorMode ? 22 : 18} color={COLORS.errorText} />
+          <Text style={[styles.warnText, seniorMode && styles.seniorWarnText, isUr && styles.urdu]}>
             {isUr ? plan.precautions_urdu : plan.precautions_english} · {t(lang, 'disclaimer')}
           </Text>
         </GlassCard>
       </AnimatedEnter>
 
       <AnimatedEnter index={1}>
-        <GlassCard variant="elevated" radius={28} style={styles.gap12} contentStyle={styles.card}>
+        <GlassCard
+          variant="elevated"
+          radius={28}
+          style={[styles.gap12, seniorMode && styles.seniorContrastCard]}
+          contentStyle={styles.card}
+        >
           <View style={styles.between}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'todayProgress')}</Text>
-              <Text style={styles.subText}>
+              <Text style={[styles.title, seniorMode && styles.seniorTitle, isUr && styles.urdu]}>
+                {t(lang, 'todayProgress')}
+              </Text>
+              <Text style={[styles.subText, seniorMode && styles.seniorSubText]}>
                 {completedSet.size}/{exercises.length} · 🔥 {streak} {t(lang, 'streakLabel')}
               </Text>
             </View>
-            <ProgressRing pct={pct} color={COLORS.primary} trackColor={COLORS.primaryTint} />
+            <ProgressRing pct={pct} size={seniorMode ? 96 : 86} color={COLORS.primary} trackColor={COLORS.primaryTint} />
           </View>
 
           <PrimaryButton
@@ -59,7 +107,7 @@ function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak,
             icon="volume-high"
             variant="teal"
             style={{ marginTop: 14 }}
-            onPress={() => Speech.speak(isUr ? plan.urdu_simple : plan.english_simple, { language: isUr ? 'ur-PK' : 'en-US', rate: 0.9 })}
+            onPress={() => Speech.speak(isUr ? plan.urdu_simple : plan.english_simple, { language: isUr ? 'ur-PK' : 'en-US', rate: seniorMode ? 0.82 : 0.9 })}
           />
         </GlassCard>
       </AnimatedEnter>
@@ -72,19 +120,23 @@ function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak,
               <GlassCard
                 variant={done ? 'tint' : 'default'}
                 radius={24}
-                style={done && styles.doneBorder}
+                style={[done && styles.doneBorder, seniorMode && styles.seniorContrastCard]}
                 contentStyle={styles.card}
               >
                 <View style={styles.between}>
-                  <ExerciseMedia exercise={ex} bodyArea={plan.body_area} size={66} />
+                  <ExerciseMedia exercise={ex} bodyArea={plan.body_area} size={seniorMode ? 76 : 66} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.timeTag}>{ex.time_of_day}</Text>
-                    <Text style={[styles.exTitle, isUr && styles.urdu]}>{isUr ? ex.title_ur : ex.title}</Text>
-                    <Text style={styles.subText}>{ex.sets} × {ex.reps} · {ex.hold_seconds}s</Text>
+                    <Text style={[styles.timeTag, seniorMode && styles.seniorTimeTag]}>{ex.time_of_day}</Text>
+                    <Text style={[styles.exTitle, seniorMode && styles.seniorExTitle, isUr && styles.urdu]}>
+                      {isUr ? ex.title_ur : ex.title}
+                    </Text>
+                    <Text style={[styles.subText, seniorMode && styles.seniorSubText]}>
+                      {ex.sets} × {ex.reps} · {ex.hold_seconds}s
+                    </Text>
                   </View>
                   <Ionicons
                     name={done ? 'checkmark-circle' : 'chevron-forward-circle-outline'}
-                    size={28}
+                    size={seniorMode ? 34 : 28}
                     color={done ? COLORS.primaryContainer : COLORS.muted}
                   />
                 </View>
@@ -289,12 +341,27 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
   const [painLevel, setPainLevel] = useState('none');
   const [savingDone, setSavingDone] = useState(false);
   const [reminder, setReminder] = useState(null);
+  const [seniorMode, setSeniorMode] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
   const timerRef = useRef(null);
+  const celebTimerRef = useRef(null);
 
   useEffect(() => {
     getSavedReminderTime().then(setReminder).catch(() => {});
-    return () => clearInterval(timerRef.current);
+    AsyncStorage.getItem(SENIOR_KEY).then((val) => {
+      if (val === '1') setSeniorMode(true);
+    }).catch(() => {});
+    return () => {
+      clearInterval(timerRef.current);
+      clearTimeout(celebTimerRef.current);
+    };
   }, []);
+
+  const toggleSeniorMode = async () => {
+    const next = !seniorMode;
+    setSeniorMode(next);
+    await AsyncStorage.setItem(SENIOR_KEY, next ? '1' : '0').catch(() => {});
+  };
 
   if (loading && !data) {
     return (
@@ -369,6 +436,8 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
   };
 
   const markComplete = async (ex, pain = 'none') => {
+    const wasAllDone = exercises.length > 0 && completedSet.size >= exercises.length;
+    const willCompleteDay = !completedSet.has(ex.id) && completedSet.size + 1 >= exercises.length;
     setSavingDone(true);
     try {
       await recordCompletion({
@@ -378,6 +447,14 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
         completed: true,
       });
       setActiveEx(null);
+      if (!wasAllDone && willCompleteDay) {
+        if (Platform.OS !== 'web') {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        }
+        setCelebrate(true);
+        clearTimeout(celebTimerRef.current);
+        celebTimerRef.current = setTimeout(() => setCelebrate(false), 2300);
+      }
       onRefresh();
     } catch (e) {
       Alert.alert('Error', e.message);
@@ -404,23 +481,27 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} colors={[COLORS.primary]} />}
-    >
-      {section === 'today' && (
-        <PatientTodaySection
-          lang={lang}
-          plan={plan}
-          exercises={exercises}
-          completedSet={completedSet}
-          pct={pct}
-          streak={data?.streak ?? 0}
-          onOpenDetail={openDetail}
-        />
-      )}
+    <View style={{ flex: 1 }}>
+      <CelebrationBurst visible={celebrate} isUr={isUr} />
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} colors={[COLORS.primary]} />}
+      >
+        {section === 'today' && (
+          <PatientTodaySection
+            lang={lang}
+            plan={plan}
+            exercises={exercises}
+            completedSet={completedSet}
+            pct={pct}
+            streak={data?.streak ?? 0}
+            seniorMode={seniorMode}
+            onToggleSenior={toggleSeniorMode}
+            onOpenDetail={openDetail}
+          />
+        )}
 
       {section === 'progress' && (
         <PatientProgressSection
@@ -460,13 +541,51 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
         onSelectPain={handleSelectPain}
         onMarkDone={() => markComplete(activeEx, painLevel)}
       />
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 10 },
   gap12: { marginBottom: 12 },
+  rowReverse: { flexDirection: 'row-reverse' },
+  accessRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  seniorPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.84)',
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+  },
+  seniorPillActive: {
+    backgroundColor: COLORS.primaryContainer,
+    borderColor: COLORS.primaryDepth,
+  },
+  seniorPillText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primaryContainer },
+  seniorPillTextActive: { color: '#FFFFFF' },
+  milestonePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: COLORS.coralSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 127, 97, 0.45)',
+  },
+  milestoneText: { fontFamily: FONTS.bold, fontSize: 11.5, color: COLORS.coralText },
+  seniorContrastCard: { borderWidth: 2, borderColor: COLORS.text },
+  seniorTitle: { fontSize: 22 },
+  seniorExTitle: { fontSize: 20 },
+  seniorSubText: { fontSize: 16, color: COLORS.text },
+  seniorTimeTag: { fontSize: 13 },
+  seniorWarnText: { fontSize: 15, lineHeight: 22 },
   wakeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
   wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primaryContainer },
   card: { padding: 16 },

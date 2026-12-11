@@ -15,6 +15,7 @@ import PatientFormModal from '../components/PatientFormModal';
 import ErrorBanner from '../components/ErrorBanner';
 import { AnimatedEnter } from '../components/AnimatedPrimitives';
 import { AudioWaveformBars } from '../components/MicWaveVisual';
+import BodyMapSelector from '../components/BodyMapSelector';
 
 export default function RecordScreen({
   lang,
@@ -42,6 +43,7 @@ export default function RecordScreen({
   const [wakingUp, setWakingUp] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showLibrary, setShowLibrary] = useState(false);
+  const [showBodyMap, setShowBodyMap] = useState(true);
   const [libSearch, setLibSearch] = useState('');
   const [libArea, setLibArea] = useState('all');
   const timerRef = useRef(null);
@@ -211,18 +213,14 @@ export default function RecordScreen({
             <Ionicons name="chevron-down" size={20} color={COLORS.primaryContainer} />
           </ScaleButton>
 
-          <Text style={[styles.label, isUr && styles.urdu]}>{t(lang, 'bodyAreaLabel')}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
-            {BODY_AREAS.map(b => (
-              <ScaleButton
-                key={b.id}
-                style={[styles.chip, bodyArea === b.id && styles.chipActive]}
-                onPress={() => setBodyArea(b.id)}
-              >
-                <Text style={[styles.chipText, bodyArea === b.id && { color: '#FFFFFF' }]}>{isUr ? b.ur : b.en}</Text>
-              </ScaleButton>
-            ))}
-          </ScrollView>
+          <BodyAreaPickerRow
+            lang={lang}
+            isUr={isUr}
+            bodyArea={bodyArea}
+            showBodyMap={showBodyMap}
+            onToggleMap={() => setShowBodyMap((v) => !v)}
+            onSelectArea={setBodyArea}
+          />
 
           <ScaleButton
             style={[styles.micBtn, isRecording && styles.micBtnActive]}
@@ -330,6 +328,45 @@ export default function RecordScreen({
           onPatientsChanged?.();
         }}
       />
+    </>
+  );
+}
+
+function getMapToggleLabel(isUr, showBodyMap) {
+  if (isUr) return showBodyMap ? 'نقشہ چھپائیں' : 'باڈی میپ';
+  return showBodyMap ? 'Hide Map' : 'Body Map';
+}
+
+function BodyAreaPickerRow({ lang, isUr, bodyArea, showBodyMap, onToggleMap, onSelectArea }) {
+  return (
+    <>
+      <View style={[styles.between, isUr && styles.rowReverse, { marginTop: 10, marginBottom: 6 }]}>
+        <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }, isUr && styles.urdu]}>
+          {t(lang, 'bodyAreaLabel')}
+        </Text>
+        <ScaleButton style={styles.mapToggleBtn} onPress={onToggleMap}>
+          <Ionicons name={showBodyMap ? 'body' : 'body-outline'} size={14} color={COLORS.primaryContainer} />
+          <Text style={styles.mapToggleText}>{getMapToggleLabel(isUr, showBodyMap)}</Text>
+        </ScaleButton>
+      </View>
+
+      {showBodyMap ? (
+        <BodyMapSelector selectedArea={bodyArea} onSelectArea={onSelectArea} lang={lang} />
+      ) : null}
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+        {BODY_AREAS.map((b) => (
+          <ScaleButton
+            key={b.id}
+            style={[styles.chip, bodyArea === b.id && styles.chipActive]}
+            onPress={() => onSelectArea(b.id)}
+          >
+            <Text style={[styles.chipText, bodyArea === b.id && { color: '#FFFFFF' }]}>
+              {isUr ? b.ur : b.en}
+            </Text>
+          </ScaleButton>
+        ))}
+      </ScrollView>
     </>
   );
 }
@@ -605,6 +642,16 @@ const styles = StyleSheet.create({
     borderRadius: 19,
   },
   addChipText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primaryContainer },
+  mapToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: COLORS.primaryTint,
+  },
+  mapToggleText: { fontFamily: FONTS.bold, fontSize: 11.5, color: COLORS.primaryContainer },
   rowReverse: { flexDirection: 'row-reverse' },
   pickerTrigger: {
     flexDirection: 'row',
