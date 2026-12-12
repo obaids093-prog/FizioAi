@@ -276,7 +276,7 @@ def test_gemini_flash_lite_fallback(monkeypatch):
 
 
 def test_patient_plan_profile_crud_and_isolation(client, monkeypatch):
-    store = {"profiles": [], "patients": [], "plans": [], "plan_exercises": [], "share_links": [], "completions": []}
+    store = {"profiles": [], "patients": [], "plans": [], "plan_exercises": [], "share_links": [], "completions": [], "callback_requests": []}
     deleted_auth_users = []
 
     class FakeDB:
@@ -525,3 +525,97 @@ def test_whatsapp_template_newline_normalization():
     })
     assert "\\n" not in prof["whatsapp_template"]
     assert "\n{url}\n\nNote:" in prof["whatsapp_template"]
+
+
+def test_pain_analytics_and_callbacks(client, monkeypatch):
+    from datetime import date, timedelta
+
+    store = {
+        "profiles": [{"id": "physio-1", "role": "physio", "full_name": "Dr. Sana"}],
+        "patients": [{"id": "pt-1111111111", "physio_id": "physio-1", "full_name": "Ali Raza", "body_area": "knee", "phone": "03001112233"}],
+        "plans": [{
+            "id": "plan-1111111111",
+            "physio_id": "physio-1",
+            "patient_id": "pt-1111111111",
+            "body_area": "knee",
+            "status": "approved",
+            "approved_at": "2026-12-01T00:00:00+00:00",
+        }],
+        "plan_exercises": [
+            {"id": "ex-1111111111", "plan_id": "plan-1111111111"},
+            {"id": "ex-2222222222", "plan_id": "plan-1111111111"},
+        ],
+        "share_links": [{
+            "id": "sl-1",
+            "plan_id": "plan-1111111111",
+            "physio_id": "physio-1",
+            "token": "a" * 32,
+            "expires_at": "2099-01-01T00:00:00+00:00",
+            "revoked_at": None,
+        }],
+        "completions": [
+            {"plan_id": "plan-1111111111", "plan_exercise_id": "ex-1111111111", "patient_id": "pt-1111111111", "completed_date": date.today().isoformat(), "pain_level": "sharp"},
+            {"plan_id": "plan-1111111111", "plan_exercise_id": "ex-2222222222", "patient_id": "pt-1111111111", "completed_date": (date.today() - timedelta(days=1)).isoformat(), "pain_level": "mild"},
+        ],
+        "callback_requests": [],
+    }
+
+    class FakeDB:
+        def select(self, table, params=None):
+            rows = list(store[table])
+            for k, v in (params or {}).items():
+                if k in ("select", "order", "limit"):
+                    continue
+                if isinstance(v, str) and v.startswith("eq."):
+                    rows = [r for r in rows if str(r.get(k)) == v[3:]]
+                elif isinstance(v, str) and v.startswith("gte."):
+                    rows = [r for r in rows if str(r.get(k) or "") >= v[4:]]
+                elif isinstance(v, str) and v.startswith("in.("):
+                    vals = set(v[4:-1].split(","))
+                    rows = [r for r in rows if str(r.get(k)) in vals]
+            return rows
+
+        def insert(self, table, payload):
+            rec = dict(payload)
+            rec.setdefault("id", f"{table}-{len(store[table]) + 1}-0000000000")
+            rec.setdefault("created_at", "2026-12-12T00:00:00+00:00")
+            store[table].append(rec)
+            return [rec]
+
+        def update(self, table, filters, payload):
+            matched = self.select(table, filters)
+            for r in matched:
+                r.update(payload)
+            return matched
+
+    from app.routes import api_v1 as routes_mod
+    monkeypatch.setattr(routes_mod, "db", FakeDB())
+
+    h1 = {"Authorization": f"Bearer {make_token(user_id='physio-1', role='physio')}"}
+    h2 = {"Authorization": f"Bearer {make_token(user_id='physio-2', role='physio')}"}
+
+    cb_res = client.post("/api/v1/callbacks", json={
+        "share_token": "a" * 32,
+        "pain_level": "sharp",
+        "note": "Knee hurts while bending in step 2.",
+    })
+    assert cb_res.status_code == 201
+    cb_id = cb_res.get_json()["callback"]["id"]
+
+    det = client.get("/api/v1/patients/pt-1111111111", headers=h1)
+    assert det.status_code == 200
+    pt_data = det.get_json()["patient"]
+    assert len(pt_data["analytics_30d"]) == 30
+    assert pt_data["pain_summary"]["sharp"] == 1
+    assert pt_data["pain_summary"]["mild"] == 1
+    assert len(pt_data["callbacks"]) == 1
+
+    prog = client.get("/api/v1/progress", headers=h1).get_json()
+    assert prog["open_callbacks_count"] == 1
+    assert prog["sharp_pain_alerts"] == 1
+    assert len(prog["pain_alerts_list"]) == 2
+
+    assert client.patch(f"/api/v1/callbacks/{cb_id}/resolve", headers=h2).status_code == 404
+    res_ok = client.patch(f"/api/v1/callbacks/{cb_id}/resolve", headers=h1)
+    assert res_ok.status_code == 200
+    assert res_ok.get_json()["callback"]["status"] == "resolved"

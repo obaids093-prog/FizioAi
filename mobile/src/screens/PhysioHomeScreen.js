@@ -1,9 +1,10 @@
-import React from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
+import { resolveCallbackRequest } from '../services/api';
 import ScaleButton from '../components/ScaleButton';
 import SkeletonCard from '../components/SkeletonCard';
 import GlassCard from '../components/GlassCard';
@@ -104,6 +105,84 @@ function RecentPlansSection({ recentPlans, lang, isUr, onOpenPlan }) {
   });
 }
 
+function AlertsInboxSection({ openCallbacks, sharpLogs, busyId, lang, isUr, onOpenPatient, onResolve }) {
+  if (openCallbacks.length === 0 && sharpLogs.length === 0) return null;
+
+  const openWhatsApp = (phone, name) => {
+    const clean = String(phone || '').replace(/[^\d+]/g, '');
+    if (!clean) return;
+    const msg = encodeURIComponent(`Assalam-o-Alaikum ${name || ''}, FizioAI clinic following up on your pain/callback note.`);
+    Linking.openURL(`https://wa.me/${clean.replace(/^\+/, '')}?text=${msg}`).catch(() => {});
+  };
+
+  return (
+    <AnimatedEnter index={2}>
+      <Text style={[styles.sectionHeading, { color: COLORS.coralText }]}>
+        {t(lang, 'painAlertsQueue')}
+      </Text>
+      {openCallbacks.map((cb) => (
+        <GlassCard key={cb.id} variant="warning" radius={22} style={styles.gap12} contentStyle={styles.alertCard}>
+          <View style={styles.between}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ptName}>{cb.patient_name || 'Patient'}</Text>
+              <Text style={styles.ptMeta}>
+                {(cb.body_area || 'general').toUpperCase()} · {String(cb.pain_level || 'mild').toUpperCase()} PAIN
+              </Text>
+            </View>
+            <ScaleButton
+              style={styles.smallResolveBtn}
+              onPress={() => onResolve(cb.id)}
+              disabled={busyId === cb.id}
+            >
+              <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+              <Text style={styles.smallResolveText}>{t(lang, 'resolveAction')}</Text>
+            </ScaleButton>
+          </View>
+          <Text style={styles.alertNote}>{cb.note}</Text>
+          <View style={styles.alertActionRow}>
+            {cb.patient_phone ? (
+              <ScaleButton
+                style={styles.alertLinkBtn}
+                onPress={() => openWhatsApp(cb.patient_phone, cb.patient_name)}
+              >
+                <Ionicons name="logo-whatsapp" size={15} color={COLORS.primaryContainer} />
+                <Text style={styles.alertLinkText}>WhatsApp</Text>
+              </ScaleButton>
+            ) : null}
+            {onOpenPatient && cb.patient_id ? (
+              <ScaleButton
+                style={styles.alertLinkBtn}
+                onPress={() => onOpenPatient(cb.patient_id)}
+              >
+                <Ionicons name="analytics-outline" size={15} color={COLORS.primaryContainer} />
+                <Text style={styles.alertLinkText}>{isUr ? 'تجزیہ دیکھیں' : 'View Chart'}</Text>
+              </ScaleButton>
+            ) : null}
+          </View>
+        </GlassCard>
+      ))}
+      {sharpLogs.map((log, idx) => (
+        <ScaleButton
+          key={`${log.patient_id}-${log.completed_date}-${idx}`}
+          style={styles.gap12}
+          onPress={() => onOpenPatient?.(log.patient_id)}
+        >
+          <GlassCard variant="warning" radius={20} contentStyle={styles.alertLogRow}>
+            <Ionicons name="warning" size={18} color={COLORS.coralText} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ptName}>{log.patient_name}</Text>
+              <Text style={styles.ptMeta}>
+                {String(log.pain_level || 'sharp').toUpperCase()} · {log.completed_date}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={COLORS.coralText} />
+          </GlassCard>
+        </ScaleButton>
+      ))}
+    </AnimatedEnter>
+  );
+}
+
 export default function PhysioHomeScreen({
   lang,
   loading,
@@ -113,10 +192,24 @@ export default function PhysioHomeScreen({
   onRefresh,
   onGoRecord,
   onOpenPlan,
+  onOpenPatient,
 }) {
   const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
   const bottomPad = Math.max(insets.bottom, 12) + 132;
+  const [busyCbId, setBusyCbId] = useState('');
+
+  const handleResolveCallback = async (cbId) => {
+    setBusyCbId(cbId);
+    try {
+      await resolveCallbackRequest(cbId);
+      onRefresh?.();
+    } catch (e) {
+      Alert.alert(t(lang, 'brand'), e.message || 'Failed to resolve callback.');
+    } finally {
+      setBusyCbId('');
+    }
+  };
 
   if (loading && !data) {
     return (
@@ -138,7 +231,9 @@ export default function PhysioHomeScreen({
   }
 
   const recentPlans = data?.recent_plans || [];
-  const painAlerts = data?.sharp_pain_alerts ?? 0;
+  const openCallbacks = (data?.callbacks || []).filter((c) => c.status === 'open');
+  const sharpLogs = (data?.pain_alerts_list || []).filter((item) => item.pain_level === 'sharp').slice(0, 4);
+  const painAlerts = (data?.sharp_pain_alerts ?? 0) + (data?.open_callbacks_count ?? openCallbacks.length);
 
   return (
     <ScrollView
@@ -162,6 +257,16 @@ export default function PhysioHomeScreen({
           />
         </GlassCard>
       </AnimatedEnter>
+
+      <AlertsInboxSection
+        openCallbacks={openCallbacks}
+        sharpLogs={sharpLogs}
+        busyId={busyCbId}
+        lang={lang}
+        isUr={isUr}
+        onOpenPatient={onOpenPatient}
+        onResolve={handleResolveCallback}
+      />
 
       <Text style={styles.sectionHeading}>
         {isUr ? 'آخری پلانز' : "Today's & Recent Plans"}
@@ -218,6 +323,30 @@ const styles = StyleSheet.create({
   emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: COLORS.primaryTint, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   emptyTitle: { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.text, textAlign: 'center' },
   emptySub: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.muted, textAlign: 'center', marginTop: 6 },
+  alertCard: { padding: 14, gap: 8 },
+  alertNote: { fontFamily: FONTS.regular, fontSize: 13.5, color: COLORS.text, lineHeight: 19 },
+  alertActionRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  alertLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  alertLinkText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primaryContainer },
+  smallResolveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.primaryContainer,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  smallResolveText: { fontFamily: FONTS.bold, fontSize: 11.5, color: '#FFFFFF' },
+  alertLogRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13 },
   centerCardWrap: { margin: 16 },
   urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },
 });

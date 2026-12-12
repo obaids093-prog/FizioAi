@@ -382,3 +382,22 @@ export async function deleteAccount() {
   });
   return handleJson(res);
 }
+
+export async function submitCallbackRequest(payload) {
+  const headers = await authHeaders();
+  const res = await fetchWithTimeout(`${API_BASE}/callbacks`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function resolveCallbackRequest(callbackId) {
+  const headers = await authHeaders();
+  const res = await fetchWithTimeout(`${API_BASE}/callbacks/${encodeURIComponent(callbackId)}/resolve`, {
+    method: 'PATCH',
+    headers,
+  });
+  return handleJson(res);
+}

@@ -21,6 +21,7 @@ import {
   deletePatientForever,
   extendShareLink,
   getPatientDetail,
+  resolveCallbackRequest,
   restorePatient,
   revokeShareLink,
 } from '../services/api';
@@ -30,6 +31,7 @@ import ScaleButton from '../components/ScaleButton';
 import SkeletonCard from '../components/SkeletonCard';
 import PatientFormModal from '../components/PatientFormModal';
 import ErrorBanner from '../components/ErrorBanner';
+import PainAdherenceChart from '../components/PainAdherenceChart';
 import { formatWhatsAppMessage } from '../utils/whatsapp';
 
 /**
@@ -78,6 +80,21 @@ export default function PatientDetailScreen({
   const plans = Array.isArray(patient?.plans) ? patient.plans : [];
   const plansCount = patient?.plans_count ?? plans.length;
   const weekly = Array.isArray(patient?.weekly) ? patient.weekly : [];
+  const analytics30d = Array.isArray(patient?.analytics_30d) ? patient.analytics_30d : [];
+  const callbacks = Array.isArray(patient?.callbacks) ? patient.callbacks : [];
+
+  const handleResolveCallback = async (callbackId) => {
+    setBusyAction(true);
+    try {
+      await resolveCallbackRequest(callbackId);
+      await loadDetail();
+      onDataChanged?.();
+    } catch (e) {
+      Alert.alert(t(lang, 'brand'), e.message || 'Could not resolve callback.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
 
   const handleArchiveToggle = async () => {
     if (!patient) return;
@@ -231,24 +248,58 @@ export default function PatientDetailScreen({
               />
             </GlassCard>
 
-            {/* 7-day completion chart from real completions */}
-            <GlassCard variant="default" radius={24} contentStyle={styles.sectionCard}>
-              <Text style={[styles.sectionTitle, isUr && styles.urduRight]}>{t(lang, 'weeklyProgress')}</Text>
-              <View style={styles.chartRow}>
-                {weekly.map((day) => {
-                  const pct = day.total > 0 ? Math.min(100, Math.round((day.count / day.total) * 100)) : 0;
+            {/* 7D / 30D Adherence & Pain Analytics Chart */}
+            <View style={{ marginBottom: 12 }}>
+              <PainAdherenceChart
+                weekly={weekly}
+                analytics30d={analytics30d}
+                adherence7d={patient?.adherence_7d_pct ?? 0}
+                adherence30d={patient?.adherence_30d_pct ?? 0}
+                painSummary={patient?.pain_summary}
+                lang={lang}
+              />
+            </View>
+
+            {/* Closed-Loop Patient Callbacks Card */}
+            {callbacks.length > 0 ? (
+              <GlassCard variant="default" radius={24} contentStyle={styles.sectionCard}>
+                <Text style={[styles.sectionTitle, isUr && styles.urduRight]}>
+                  {t(lang, 'callbacksTitle')}
+                </Text>
+                {callbacks.map((cb) => {
+                  const isResolved = cb.status === 'resolved';
+                  const isSharp = cb.pain_level === 'sharp';
                   return (
-                    <View key={day.date} style={styles.barCol}>
-                      <Text style={styles.barCount}>{day.count}</Text>
-                      <View style={styles.barTrack}>
-                        <View style={[styles.barFill, { height: `${Math.max(8, pct)}%` }]} />
+                    <View key={cb.id} style={styles.cbRow}>
+                      <View style={styles.cbTopRow}>
+                        <View style={[styles.cbPainBadge, isSharp ? styles.cbPainSharp : styles.cbPainMild]}>
+                          <Text style={[styles.cbPainText, isSharp ? styles.cbPainSharpText : styles.cbPainMildText]}>
+                            {String(cb.pain_level || 'mild').toUpperCase()}
+                          </Text>
+                        </View>
+                        <Text style={styles.planDate}>{String(cb.created_at || '').slice(0, 10)}</Text>
                       </View>
-                      <Text style={styles.barLabel}>{day.label}</Text>
+                      <Text style={styles.cbNote}>{cb.note}</Text>
+                      {isResolved ? (
+                        <View style={styles.cbResolvedPill}>
+                          <Ionicons name="checkmark-circle" size={14} color={COLORS.primaryContainer} />
+                          <Text style={styles.cbResolvedText}>{t(lang, 'resolvedBadge')}</Text>
+                        </View>
+                      ) : (
+                        <ScaleButton
+                          style={styles.cbResolveBtn}
+                          onPress={() => handleResolveCallback(cb.id)}
+                          disabled={busyAction}
+                        >
+                          <Ionicons name="checkmark-done" size={15} color="#FFFFFF" />
+                          <Text style={styles.cbResolveBtnText}>{t(lang, 'resolveAction')}</Text>
+                        </ScaleButton>
+                      )}
                     </View>
                   );
                 })}
-              </View>
-            </GlassCard>
+              </GlassCard>
+            ) : null}
 
             {/* Active Share Link card */}
             <GlassCard variant="default" radius={24} contentStyle={styles.sectionCard}>
@@ -498,6 +549,35 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   confirmBtnRow: { flexDirection: 'row', gap: 10 },
+  cbRow: {
+    backgroundColor: 'rgba(255,255,255,0.74)',
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: COLORS.glassBorder,
+  },
+  cbTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  cbPainBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  cbPainSharp: { backgroundColor: COLORS.coralSoft },
+  cbPainMild: { backgroundColor: '#FEF3C7' },
+  cbPainText: { fontFamily: FONTS.bold, fontSize: 10.5 },
+  cbPainSharpText: { color: COLORS.coralText },
+  cbPainMildText: { color: '#92400E' },
+  cbNote: { fontFamily: FONTS.regular, fontSize: 13.5, color: COLORS.text, lineHeight: 19, marginBottom: 8 },
+  cbResolvedPill: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  cbResolvedText: { fontFamily: FONTS.bold, fontSize: 11.5, color: COLORS.primaryContainer },
+  cbResolveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: COLORS.primaryContainer,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  cbResolveBtnText: { fontFamily: FONTS.bold, fontSize: 12, color: '#FFFFFF' },
   urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },
   urduRight: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl', textAlign: 'right' },
 });

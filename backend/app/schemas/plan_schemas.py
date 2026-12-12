@@ -194,3 +194,15 @@ class DuplicatePlanRequest(BaseModel):
 
 class ExtendShareRequest(BaseModel):
     days: int = Field(default=30, ge=1, le=365)
+
+
+class CallbackRequestCreate(BaseModel):
+    plan_id: Optional[str] = Field(default=None, max_length=64)
+    pain_level: Literal["none", "mild", "sharp"] = "mild"
+    note: str = Field(min_length=3, max_length=600)
+    share_token: Optional[str] = Field(default=None, max_length=128)
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def clean_note(cls, v):
+        return sanitize_text(str(v or ""), 600)

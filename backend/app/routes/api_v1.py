@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.config import Config
 from app.middleware.auth import limiter, require_auth
 from app.schemas.plan_schemas import (
+    CallbackRequestCreate,
     CompletionRequest,
     DuplicatePlanRequest,
     ExtendShareRequest,
@@ -15,7 +16,7 @@ from app.schemas.plan_schemas import (
     ProfileUpdateRequest,
     UpdatePlanRequest,
 )
-from app.services.db import DatabaseError, db
+from app.services.db import DatabaseError, MigrationRequiredError, db
 from app.services.gemini_service import AIServiceError, generate_rehab_plan, transcribe_audio
 from app.services.share_service import compute_expiry, generate_share_token, is_share_link_active
 
@@ -82,14 +83,66 @@ def _is_link_valid_for_plan(link: dict, plan: dict) -> bool:
     return ok
 
 
-def _build_weekly_series(completions: list, ex_count: int) -> list:
+PAIN_RANK = {"none": 1, "mild": 2, "sharp": 3}
+
+
+def _max_pain_for_rows(rows: list) -> str | None:
+    best = None
+    best_rank = 0
+    for row in rows:
+        lvl = row.get("pain_level")
+        rank = PAIN_RANK.get(lvl, 0)
+        if rank > best_rank:
+            best_rank = rank
+            best = lvl
+    return best
+
+
+def _build_analytics_series(completions: list, ex_count: int, days: int = 7) -> list:
     series = []
-    for offset in range(6, -1, -1):
+    for offset in range(days - 1, -1, -1):
         d = date.today() - timedelta(days=offset)
         d_str = d.isoformat()
-        cnt = len([c for c in completions if c.get("completed_date") == d_str])
-        series.append({"date": d_str, "label": d.strftime("%a"), "count": cnt, "total": max(ex_count, 0)})
+        day_rows = [c for c in completions if c.get("completed_date") == d_str]
+        cnt = len(day_rows)
+        pct = min(100, round((cnt / ex_count) * 100)) if ex_count > 0 else 0
+        series.append({
+            "date": d_str,
+            "label": d.strftime("%a") if days <= 7 else d.strftime("%d %b"),
+            "count": cnt,
+            "total": max(ex_count, 0),
+            "adherence_pct": pct,
+            "pain_level": _max_pain_for_rows(day_rows),
+        })
     return series
+
+
+def _build_weekly_series(completions: list, ex_count: int) -> list:
+    return _build_analytics_series(completions, ex_count, days=7)
+
+
+def _summarize_analytics(series_30d: list, completions_30d: list) -> dict:
+    pain_summary = {"none": 0, "mild": 0, "sharp": 0}
+    for row in completions_30d:
+        lvl = row.get("pain_level")
+        if lvl in pain_summary:
+            pain_summary[lvl] += 1
+
+    last_7 = series_30d[-7:] if len(series_30d) >= 7 else series_30d
+    avg_7 = round(sum(d["adherence_pct"] for d in last_7) / len(last_7)) if last_7 else 0
+    avg_30 = round(sum(d["adherence_pct"] for d in series_30d) / len(series_30d)) if series_30d else 0
+    return {
+        "adherence_7d_pct": avg_7,
+        "adherence_30d_pct": avg_30,
+        "pain_summary": pain_summary,
+    }
+
+
+def _safe_list_callbacks(filters: dict) -> tuple[list, bool]:
+    try:
+        return db.select("callback_requests", filters), True
+    except MigrationRequiredError:
+        return [], False
 
 
 def _calculate_streak(dates_set: set[str]) -> int:
@@ -337,7 +390,7 @@ def get_patient(patient_id: str):
         plan_ids = [p["id"] for p in plans]
         all_exercises = db.select("plan_exercises", {"plan_id": f"in.({','.join(plan_ids)})"}) if plan_ids else []
         today_str = date.today().isoformat()
-        since = (date.today() - timedelta(days=6)).isoformat()
+        since = (date.today() - timedelta(days=29)).isoformat()
         recent_completions = (
             db.select("completions", {"plan_id": f"in.({','.join(plan_ids)})", "completed_date": f"gte.{since}"})
             if plan_ids
@@ -345,6 +398,18 @@ def get_patient(patient_id: str):
         )
         today_completions = [c for c in recent_completions if c.get("completed_date") == today_str]
         card = _build_patient_card(pt, plans, all_exercises, today_completions, recent_completions, links)
+        latest_ex_cnt = len([e for e in all_exercises if e["plan_id"] == card["latest_plan_id"]]) if card.get("latest_plan_id") else 0
+        series_30d = _build_analytics_series(recent_completions, latest_ex_cnt, days=30)
+        summary = _summarize_analytics(series_30d, recent_completions)
+        pt_callbacks, cb_ready = _safe_list_callbacks(
+            {"patient_id": f"eq.{patient_id}", "physio_id": f"eq.{g.user_id}", "order": CREATED_AT_DESC, "limit": "20"}
+        )
+        card["analytics_30d"] = series_30d
+        card["adherence_7d_pct"] = summary["adherence_7d_pct"]
+        card["adherence_30d_pct"] = summary["adherence_30d_pct"]
+        card["pain_summary"] = summary["pain_summary"]
+        card["callbacks"] = pt_callbacks
+        card["callback_migration_ready"] = cb_ready
         return jsonify({"patient": card})
     except DatabaseError as exc:
         return _db_error_response(exc)
@@ -1092,6 +1157,95 @@ def record_completion():
         return _db_error_response(exc)
 
 
+@api_v1.post("/callbacks")
+@limiter.limit("20 per hour")
+def create_callback_request():
+    body = request.get_json(silent=True) or {}
+    try:
+        req = CallbackRequestCreate.model_validate(body)
+    except ValidationError as exc:
+        return jsonify({"error": "Invalid callback request.", "details": exc.errors(include_url=False)}), 400
+
+    try:
+        if req.share_token:
+            links = db.select("share_links", {"token": f"eq.{req.share_token}", "select": "*"})
+            if not links:
+                return jsonify({"error": "Invalid share link."}), 403
+            link = links[0]
+            plans = db.select("plans", {"id": f"eq.{link['plan_id']}", "select": "*"})
+            if not plans:
+                return jsonify({"error": PLAN_NOT_FOUND_MSG}), 404
+            ok, reason = is_share_link_active(link, plans[0])
+            if not ok:
+                return jsonify({"error": reason}), 403
+            plan = plans[0]
+            patient_id = plan["patient_id"]
+            physio_id = plan["physio_id"]
+            plan_id = plan["id"]
+        else:
+            auth_header = request.headers.get("Authorization", "")
+            if not auth_header.startswith("Bearer "):
+                return jsonify({"error": "Authentication or valid share token required."}), 401
+            from app.middleware.auth import decode_supabase_jwt
+            try:
+                claims = decode_supabase_jwt(auth_header.split(" ", 1)[1].strip())
+                uid = claims["sub"]
+            except Exception:
+                return jsonify({"error": "Invalid session."}), 401
+
+            patients = db.select("patients", {"user_id": f"eq.{uid}", "select": "id,physio_id"})
+            if not patients:
+                return jsonify({"error": "Patient profile not linked yet."}), 404
+            patient_id = patients[0]["id"]
+            physio_id = patients[0]["physio_id"]
+            plan_id = req.plan_id
+
+        try:
+            rows = db.insert(
+                "callback_requests",
+                {
+                    "patient_id": patient_id,
+                    "plan_id": plan_id,
+                    "physio_id": physio_id,
+                    "pain_level": req.pain_level,
+                    "note": req.note,
+                    "status": "open",
+                },
+            )
+        except MigrationRequiredError:
+            return jsonify({
+                "error": "Database migration 003 is required. Run backend/migrations/003_analytics_callbacks.sql in Supabase SQL Editor.",
+                "code": "DB_MIGRATION_REQUIRED",
+            }), 503
+
+        return jsonify({"callback": rows[0] if rows else {}}), 201
+    except DatabaseError as exc:
+        return _db_error_response(exc)
+
+
+@api_v1.patch("/callbacks/<callback_id>/resolve")
+@require_auth(roles=["physio"])
+@limiter.limit("60 per hour")
+def resolve_callback_request(callback_id: str):
+    try:
+        try:
+            updated = db.update(
+                "callback_requests",
+                {"id": f"eq.{callback_id}", "physio_id": f"eq.{g.user_id}"},
+                {"status": "resolved", "resolved_at": _now_iso()},
+            )
+        except MigrationRequiredError:
+            return jsonify({
+                "error": "Database migration 003 is required. Run backend/migrations/003_analytics_callbacks.sql in Supabase SQL Editor.",
+                "code": "DB_MIGRATION_REQUIRED",
+            }), 503
+        if not updated:
+            return jsonify({"error": "Callback request not found."}), 404
+        return jsonify({"callback": updated[0]})
+    except DatabaseError as exc:
+        return _db_error_response(exc)
+
+
 @api_v1.get("/progress")
 @require_auth()
 def get_progress():
@@ -1136,6 +1290,34 @@ def get_progress():
             active_plans = [p for p in all_plan_summaries if not p.get("archived_at")]
             recent_plans = active_plans[:5]
             sharp_alerts = len([c for c in today_completions if c.get("pain_level") == "sharp"])
+            raw_callbacks, cb_ready = _safe_list_callbacks(
+                {"physio_id": f"eq.{g.user_id}", "order": CREATED_AT_DESC, "limit": "25"}
+            )
+            enriched_callbacks = []
+            for cb in raw_callbacks:
+                pt = patient_map.get(cb.get("patient_id")) or {}
+                enriched_callbacks.append({
+                    **cb,
+                    "patient_name": pt.get("full_name") or "Patient",
+                    "patient_phone": pt.get("phone") or "",
+                    "body_area": pt.get("body_area") or "general",
+                })
+
+            pain_alerts_list = []
+            for comp in recent_completions:
+                if comp.get("pain_level") in ("sharp", "mild"):
+                    pt = patient_map.get(comp.get("patient_id")) or {}
+                    pain_alerts_list.append({
+                        "patient_id": comp.get("patient_id"),
+                        "patient_name": pt.get("full_name") or "Patient",
+                        "body_area": pt.get("body_area") or "general",
+                        "pain_level": comp.get("pain_level"),
+                        "completed_date": comp.get("completed_date"),
+                    })
+            pain_alerts_list.sort(
+                key=lambda item: (item.get("completed_date") or "", PAIN_RANK.get(item.get("pain_level"), 0)),
+                reverse=True,
+            )
 
             return jsonify({
                 "role": "physio",
@@ -1143,6 +1325,10 @@ def get_progress():
                 "total_patients": len(active_cards),
                 "total_plans": len(active_plans),
                 "sharp_pain_alerts": sharp_alerts,
+                "open_callbacks_count": len([c for c in enriched_callbacks if c.get("status") == "open"]),
+                "callbacks": enriched_callbacks,
+                "callback_migration_ready": cb_ready,
+                "pain_alerts_list": pain_alerts_list[:15],
                 "patients": active_cards,
                 "patient_cards": active_cards,
                 "archived_patients": archived_cards,

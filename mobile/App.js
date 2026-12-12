@@ -179,6 +179,7 @@ function PhysioWorkspace({
   setPreselectedPatient,
   setProfileData,
   switchPhysioTab,
+  openPatientDetail,
   loadData,
   openPlanById,
   handleLogout,
@@ -219,6 +220,7 @@ function PhysioWorkspace({
         onRefresh={loadData}
         onGoRecord={() => switchPhysioTab('new_plan')}
         onOpenPlan={(planId) => openPlanById(planId, 'home')}
+        onOpenPatient={openPatientDetail}
       />
     );
   }
@@ -419,6 +421,16 @@ function MainApp() {
     setPhysioTab(next);
   };
 
+  const openPatientDetail = (patientObjOrId) => {
+    const ptObj = typeof patientObjOrId === 'string' ? { id: patientObjOrId } : patientObjOrId;
+    if (!ptObj?.id) return;
+    animateTab();
+    setReviewingPlan(null);
+    setPreselectedPatient(null);
+    setSelectedPatient(ptObj);
+    setPhysioTab('patients');
+  };
+
   const switchPatientTab = (next) => {
     if (next === patientTab) return;
     animateTab();
@@ -514,6 +526,7 @@ function MainApp() {
               setPreselectedPatient={setPreselectedPatient}
               setProfileData={setProfileData}
               switchPhysioTab={switchPhysioTab}
+              openPatientDetail={openPatientDetail}
               loadData={loadData}
               openPlanById={openPlanById}
               handleLogout={handleLogout}

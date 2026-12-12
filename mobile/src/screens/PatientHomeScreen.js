@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import * as Speech from 'expo-speech';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 import { t } from '../i18n';
-import { recordCompletion } from '../services/api';
+import { recordCompletion, submitCallbackRequest } from '../services/api';
 import { getSavedReminderTime, scheduleDailyReminder } from '../services/notifications';
 import { ExerciseMedia } from '../components/ExerciseIllustration';
 import ProgressRing from '../components/ProgressRing';
@@ -39,7 +39,7 @@ const PAIN_OPTIONS = [
   { id: 'sharp', lbl: '⚠️ Sharp' },
 ];
 
-function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak, seniorMode, onToggleSenior, onOpenDetail }) {
+function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak, seniorMode, onToggleSenior, onOpenCallback, onOpenDetail }) {
   const isUr = lang === 'ur';
   return (
     <>
@@ -145,6 +145,17 @@ function PatientTodaySection({ lang, plan, exercises, completedSet, pct, streak,
           </AnimatedEnter>
         );
       })}
+
+      <GlassCard variant="default" radius={24} style={styles.gap12} contentStyle={styles.card}>
+        <Text style={[styles.exTitle, isUr && styles.urdu]}>{t(lang, 'askPhysioTitle')}</Text>
+        <PrimaryButton
+          title={t(lang, 'askPhysioBtn')}
+          icon="call-outline"
+          variant="coral"
+          style={{ marginTop: 10 }}
+          onPress={onOpenCallback}
+        />
+      </GlassCard>
     </>
   );
 }
@@ -343,6 +354,10 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
   const [reminder, setReminder] = useState(null);
   const [seniorMode, setSeniorMode] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
+  const [cbOpen, setCbOpen] = useState(false);
+  const [cbPain, setCbPain] = useState('mild');
+  const [cbNote, setCbNote] = useState('');
+  const [cbSaving, setCbSaving] = useState(false);
   const timerRef = useRef(null);
   const celebTimerRef = useRef(null);
 
@@ -480,6 +495,28 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
     }
   };
 
+  const handleSendCallback = async () => {
+    if (cbNote.trim().length < 3) {
+      Alert.alert(t(lang, 'brand'), isUr ? 'کم از کم 3 حروف لکھیں۔' : 'Please enter a short note (min 3 characters).');
+      return;
+    }
+    setCbSaving(true);
+    try {
+      await submitCallbackRequest({
+        plan_id: plan.id,
+        pain_level: cbPain,
+        note: cbNote.trim(),
+      });
+      setCbOpen(false);
+      setCbNote('');
+      Alert.alert(t(lang, 'brand'), t(lang, 'callbackSentMsg'));
+    } catch (e) {
+      Alert.alert(t(lang, 'brand'), e.message || 'Could not send request.');
+    } finally {
+      setCbSaving(false);
+    }
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <CelebrationBurst visible={celebrate} isUr={isUr} />
@@ -499,6 +536,7 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
             streak={data?.streak ?? 0}
             seniorMode={seniorMode}
             onToggleSenior={toggleSeniorMode}
+            onOpenCallback={() => setCbOpen(true)}
             onOpenDetail={openDetail}
           />
         )}
@@ -541,6 +579,48 @@ export default function PatientHomeScreen({ lang, section = 'today', loading, wa
         onSelectPain={handleSelectPain}
         onMarkDone={() => markComplete(activeEx, painLevel)}
       />
+
+      <Modal visible={cbOpen} animationType="slide" transparent onRequestClose={() => setCbOpen(false)}>
+        <KeyboardAvoidingView
+          style={styles.modalBg}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}>
+            <View style={styles.between}>
+              <Text style={[styles.title, isUr && styles.urdu]}>{t(lang, 'askPhysioBtn')}</Text>
+              <TouchableOpacity onPress={() => setCbOpen(false)}>
+                <Ionicons name="close-circle" size={28} color={COLORS.muted} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.painRow}>
+              {PAIN_OPTIONS.map((p) => (
+                <ScaleButton
+                  key={p.id}
+                  style={[styles.chip, cbPain === p.id && styles.chipActive]}
+                  onPress={() => setCbPain(p.id)}
+                >
+                  <Text style={[styles.chipText, cbPain === p.id && { color: '#FFFFFF' }]}>{p.lbl}</Text>
+                </ScaleButton>
+              ))}
+            </View>
+            <TextInput
+              style={[styles.cbInput, isUr && { textAlign: 'right' }]}
+              multiline
+              value={cbNote}
+              onChangeText={setCbNote}
+              placeholder={t(lang, 'callbackNotePlaceholder')}
+              placeholderTextColor={COLORS.muted}
+            />
+            <PrimaryButton
+              title={t(lang, 'sendCallbackBtn')}
+              icon="send"
+              variant="teal"
+              loading={cbSaving}
+              onPress={handleSendCallback}
+            />
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
       </ScrollView>
     </View>
   );
@@ -586,6 +666,19 @@ const styles = StyleSheet.create({
   seniorSubText: { fontSize: 16, color: COLORS.text },
   seniorTimeTag: { fontSize: 13 },
   seniorWarnText: { fontSize: 15, lineHeight: 22 },
+  cbInput: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    minHeight: 96,
+    textAlignVertical: 'top',
+    fontFamily: FONTS.regular,
+    fontSize: 14,
+    color: COLORS.text,
+    borderWidth: 1,
+    borderColor: COLORS.primaryTintStrong,
+    marginVertical: 14,
+  },
   wakeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
   wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primaryContainer },
   card: { padding: 16 },

@@ -130,6 +130,46 @@
     .ex-pain { background: var(--error-bg); color: var(--error-text); padding: 10px 12px; border-radius: 14px; font-size: 13px; font-weight: 600; margin-top: 10px; }
     .sched-row { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(31, 143, 126, 0.16); font-size: 14px; }
     .sched-row:last-child { border-bottom: none; }
+    .pain-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .pain-chip {
+      border: 1px solid rgba(31, 143, 126, 0.25);
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pain-chip.active { background: var(--primary-container); color: #fff; border-color: var(--primary-container); }
+    .pain-chip.active-sharp { background: var(--coral); color: #12363A; border-color: var(--coral-depth); }
+    .cb-textarea {
+      width: 100%;
+      min-height: 86px;
+      border-radius: 16px;
+      border: 1.5px solid rgba(31, 143, 126, 0.25);
+      background: rgba(255, 255, 255, 0.92);
+      padding: 12px;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text);
+      margin: 10px 0 12px;
+      resize: vertical;
+    }
+    .btn-coral {
+      width: 100%;
+      background: linear-gradient(135deg, #FF947A 0%, var(--coral) 100%);
+      color: var(--text);
+      border: none;
+      border-top: 1.5px solid rgba(255, 255, 255, 0.65);
+      border-radius: 999px;
+      padding: 13px 18px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 5px 0 var(--coral-depth), 0 10px 18px rgba(255, 127, 97, 0.28);
+    }
+    .btn-coral:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--coral-depth); }
     .skeleton { background: linear-gradient(90deg, rgba(217,243,238,0.8) 25%, rgba(255,255,255,0.9) 50%, rgba(217,243,238,0.8) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; border-radius: 22px; height: 96px; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
     .hidden { display: none; }
@@ -177,6 +217,8 @@
     let seniorMode = localStorage.getItem('fizioai_senior_mode') === '1';
     let currentPlan = null;
     let completedSet = new Set();
+    const painByEx = {};
+    let cbPain = 'mild';
 
     function applySeniorMode() {
       document.body.classList.toggle('senior-mode', seniorMode);
@@ -207,9 +249,56 @@
       window.speechSynthesis.speak(u);
     }
 
+    function pickExPain(exId, level) {
+      painByEx[exId] = level;
+      if (level === 'sharp') {
+        alert(lang === 'ur' ? 'تیز درد کی صورت میں فوراً ورزش روک دیں اور اپنے فزیوتھراپسٹ کو بتائیں۔' : 'Stop immediately if sharp pain occurs and notify your physiotherapist.');
+      }
+      renderPlan();
+    }
+
+    function pickCbPain(level) {
+      cbPain = level;
+      renderPlan();
+    }
+
+    async function submitWebCallback() {
+      if (!token) return;
+      const input = document.getElementById('cbNoteInput');
+      const statusEl = document.getElementById('cbStatus');
+      const note = (input?.value || '').trim();
+      if (note.length < 3) {
+        statusEl.style.color = 'var(--error-text)';
+        statusEl.textContent = lang === 'ur' ? 'براہ کرم کم از کم 3 حروف لکھیں۔' : 'Please write a short note (min 3 characters).';
+        return;
+      }
+      const btn = document.getElementById('cbSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/callbacks`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ share_token: token, pain_level: cbPain, note }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to send request.');
+        input.value = '';
+        statusEl.style.color = 'var(--primary-container)';
+        statusEl.textContent = lang === 'ur'
+          ? '✓ آپ کی درخواست فزیوتھراپسٹ کو موصول ہو گئی ہے۔'
+          : '✓ Your request has been sent to your physiotherapist.';
+      } catch (e) {
+        statusEl.style.color = 'var(--error-text)';
+        statusEl.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     async function toggleComplete(exId) {
       if (!currentPlan || !token) return;
       const willComplete = !completedSet.has(exId);
+      const painLevel = painByEx[exId] || 'none';
       try {
         const res = await fetch(`${API_BASE}/completions`, {
           method: 'POST',
@@ -217,7 +306,7 @@
           body: JSON.stringify({
             plan_id: currentPlan.id,
             plan_exercise_id: exId,
-            pain_level: 'none',
+            pain_level: painLevel,
             share_token: token,
             completed: willComplete,
           }),
@@ -259,6 +348,7 @@
 
       const exercisesHtml = (currentPlan.exercises || []).map(ex => {
         const done = completedSet.has(ex.id);
+        const curPain = painByEx[ex.id] || 'none';
         const title = isUr ? ex.title_ur : ex.title;
         const steps = isUr ? ex.steps_ur : ex.steps_en;
         const pWarn = isUr ? ex.pain_warning_ur : ex.pain_warning_en;
@@ -274,6 +364,11 @@
               </button>
             </div>
             <p class="ex-steps ${isUr ? 'urdu' : ''}" style="font-size:15px;margin-top:6px;">${escapeHtml(steps)}</p>
+            <div class="pain-row">
+              <button class="pain-chip ${curPain === 'none' ? 'active' : ''}" type="button" onclick="pickExPain('${escapeHtml(ex.id)}', 'none')">😊 ${isUr ? 'کوئی درد نہیں' : 'None'}</button>
+              <button class="pain-chip ${curPain === 'mild' ? 'active' : ''}" type="button" onclick="pickExPain('${escapeHtml(ex.id)}', 'mild')">😐 ${isUr ? 'ہلکا درد' : 'Mild'}</button>
+              <button class="pain-chip ${curPain === 'sharp' ? 'active-sharp' : ''}" type="button" onclick="pickExPain('${escapeHtml(ex.id)}', 'sharp')">⚠️ ${isUr ? 'تیز درد' : 'Sharp'}</button>
+            </div>
             <div class="ex-pain ${isUr ? 'urdu' : ''}">⚠️ ${escapeHtml(pWarn)}</div>
           </div>`;
       }).join('');
@@ -303,6 +398,21 @@
         </div>
         ${exercisesHtml}
         ${schedHtml ? `<div class="card"><h3 style="margin-bottom:8px;">📅 ${isUr ? 'روزانہ کا شیڈول' : 'Daily Schedule'}</h3>${schedHtml}</div>` : ''}
+        <div class="card">
+          <h3 class="${isUr ? 'urdu' : ''}" style="font-size:17px;font-weight:800;">
+            📞 ${isUr ? 'فزیوتھراپسٹ سے رابطہ / سوال پوچھیں' : 'Need Help? Request Physio Callback'}
+          </h3>
+          <div class="pain-row">
+            <button class="pain-chip ${cbPain === 'none' ? 'active' : ''}" type="button" onclick="pickCbPain('none')">😊 ${isUr ? 'سوال' : 'Question'}</button>
+            <button class="pain-chip ${cbPain === 'mild' ? 'active' : ''}" type="button" onclick="pickCbPain('mild')">😐 ${isUr ? 'ہلکا درد' : 'Mild Pain'}</button>
+            <button class="pain-chip ${cbPain === 'sharp' ? 'active-sharp' : ''}" type="button" onclick="pickCbPain('sharp')">⚠️ ${isUr ? 'تیز درد' : 'Sharp Pain'}</button>
+          </div>
+          <textarea id="cbNoteInput" class="cb-textarea" placeholder="${isUr ? 'اپنا درد یا سوال یہاں لکھیں...' : 'Describe your pain or question for your physiotherapist...'}"></textarea>
+          <div id="cbStatus" style="font-size:13px;font-weight:700;margin-bottom:10px;"></div>
+          <button id="cbSubmitBtn" class="btn-coral" type="button" onclick="submitWebCallback()">
+            ${isUr ? 'کلینک کو درخواست بھیجیں' : 'Send Request to Clinic'}
+          </button>
+        </div>
       `;
 
       document.getElementById('listenBtn').addEventListener('click', () => speak(mainText));
