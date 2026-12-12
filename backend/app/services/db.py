@@ -21,9 +21,9 @@ def _raise_postgrest_error(res: requests.Response, op_label: str) -> None:
     pg_code = str(payload.get("code") or "")
     pg_msg = str(payload.get("message") or "")
     low_msg = pg_msg.lower()
-    if pg_code in ("42703", "42P01", "PGRST204", "PGRST205") or "does not exist" in low_msg or "could not find the" in low_msg:
+    if pg_code in ("42703", "42P01", "42501", "PGRST204", "PGRST205") or "does not exist" in low_msg or "could not find the" in low_msg or "permission denied" in low_msg:
         raise MigrationRequiredError(
-            "Database migration 002 is required. Run backend/migrations/002_patient_plan_profile_upgrade.sql in Supabase SQL Editor."
+            "Database migration or table privileges are required. Run the latest backend/migrations SQL scripts in Supabase SQL Editor."
         )
     raise DatabaseError(f"{op_label} failed ({res.status_code}).")
 

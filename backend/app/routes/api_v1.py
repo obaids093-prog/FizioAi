@@ -141,7 +141,7 @@ def _summarize_analytics(series_30d: list, completions_30d: list) -> dict:
 def _safe_list_callbacks(filters: dict) -> tuple[list, bool]:
     try:
         return db.select("callback_requests", filters), True
-    except MigrationRequiredError:
+    except DatabaseError:
         return [], False
 
 

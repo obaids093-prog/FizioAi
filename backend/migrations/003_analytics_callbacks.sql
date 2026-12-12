@@ -21,6 +21,9 @@ CREATE INDEX IF NOT EXISTS idx_completions_patient_date
 
 ALTER TABLE public.callback_requests ENABLE ROW LEVEL SECURITY;
 
+GRANT ALL ON TABLE public.callback_requests TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.callback_requests TO authenticated;
+
 DO $$
 BEGIN
   IF NOT EXISTS (

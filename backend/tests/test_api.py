@@ -619,3 +619,18 @@ def test_pain_analytics_and_callbacks(client, monkeypatch):
     res_ok = client.patch(f"/api/v1/callbacks/{cb_id}/resolve", headers=h1)
     assert res_ok.status_code == 200
     assert res_ok.get_json()["callback"]["status"] == "resolved"
+
+    # 5. If callback_requests raises 403/DatabaseError (missing GRANT), /progress and patient detail still load cleanly
+    orig_select = FakeDB.select
+
+    def select_with_cb_403(self, table, params=None):
+        if table == "callback_requests":
+            from app.services.db import DatabaseError
+            raise DatabaseError("Database read failed (403).")
+        return orig_select(self, table, params)
+
+    monkeypatch.setattr(FakeDB, "select", select_with_cb_403)
+    res_degraded = client.get("/api/v1/progress", headers=h1)
+    assert res_degraded.status_code == 200
+    assert res_degraded.get_json()["callbacks"] == []
+    assert res_degraded.get_json()["callback_migration_ready"] is False
