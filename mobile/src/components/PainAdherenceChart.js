@@ -30,12 +30,18 @@ export default function PainAdherenceChart({
   const [range, setRange] = useState('7d'); // '7d' | '30d'
   const isUr = lang === 'ur';
 
-  const sourceSeries =
-    range === '30d' && Array.isArray(analytics30d) && analytics30d.length > 0
-      ? analytics30d
-      : (Array.isArray(weekly) && weekly.length > 0 ? weekly : analytics30d.slice(-7));
+  const safeWeekly = Array.isArray(weekly) ? weekly : [];
+  const safe30d = Array.isArray(analytics30d) ? analytics30d : [];
+  const safePain = painSummary || { none: 0, mild: 0, sharp: 0 };
 
-  const avgPct = range === '30d' ? adherence30d : adherence7d;
+  const sourceSeries =
+    range === '30d' && safe30d.length > 0
+      ? safe30d
+      : (safeWeekly.length > 0 ? safeWeekly : safe30d.slice(-7));
+
+  const avgPct = Number.isFinite(Number(range === '30d' ? adherence30d : adherence7d))
+    ? Number(range === '30d' ? adherence30d : adherence7d)
+    : 0;
 
   const chartW = 320;
   const chartH = 112;
@@ -159,19 +165,19 @@ export default function PainAdherenceChart({
         <View style={[styles.legendChip, { backgroundColor: COLORS.primaryTint }]}>
           <View style={[styles.legendDot, { backgroundColor: COLORS.primary }]} />
           <Text style={[styles.legendText, { color: COLORS.primaryContainer }]}>
-            {isUr ? 'کوئی درد نہیں' : 'None'}: {painSummary?.none ?? 0}
+            {isUr ? 'کوئی درد نہیں' : 'None'}: {safePain.none ?? 0}
           </Text>
         </View>
         <View style={[styles.legendChip, { backgroundColor: '#FEF3C7' }]}>
           <View style={[styles.legendDot, { backgroundColor: '#F59E0B' }]} />
           <Text style={[styles.legendText, { color: '#92400E' }]}>
-            {isUr ? 'ہلکا درد' : 'Mild'}: {painSummary?.mild ?? 0}
+            {isUr ? 'ہلکا درد' : 'Mild'}: {safePain.mild ?? 0}
           </Text>
         </View>
         <View style={[styles.legendChip, { backgroundColor: COLORS.coralSoft }]}>
           <View style={[styles.legendDot, { backgroundColor: COLORS.coral }]} />
           <Text style={[styles.legendText, { color: COLORS.coralText }]}>
-            {isUr ? 'تیز درد' : 'Sharp'}: {painSummary?.sharp ?? 0}
+            {isUr ? 'تیز درد' : 'Sharp'}: {safePain.sharp ?? 0}
           </Text>
         </View>
       </View>

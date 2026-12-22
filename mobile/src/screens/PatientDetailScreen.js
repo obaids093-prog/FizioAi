@@ -51,7 +51,7 @@ export default function PatientDetailScreen({
   const insets = useSafeAreaInsets();
   const isUr = lang === 'ur';
 
-  const [patient, setPatient] = useState(initialPatient);
+  const [patient, setPatient] = useState(initialPatient?.full_name ? initialPatient : null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [busyAction, setBusyAction] = useState(false);
@@ -157,7 +157,7 @@ export default function PatientDetailScreen({
 
   const handleDeleteForever = async () => {
     if (!patient) return;
-    if (confirmName.trim() !== patient.full_name.trim()) {
+    if (confirmName.trim() !== (patient.full_name || '').trim()) {
       Alert.alert(
         t(lang, 'brand'),
         isUr ? 'براہ کرم مریض کا پورا نام بالکل درست لکھیں۔' : 'Please type the exact patient name to confirm.'
@@ -202,7 +202,7 @@ export default function PatientDetailScreen({
 
         <ErrorBanner error={errorMsg} lang={lang} onRetry={loadDetail} />
 
-        {loading && !patient ? (
+        {loading && !patient?.full_name ? (
           <View style={{ gap: 12 }}>
             <SkeletonCard height={140} />
             <SkeletonCard height={130} />
@@ -210,12 +210,12 @@ export default function PatientDetailScreen({
           </View>
         ) : null}
 
-        {patient ? (
+        {patient?.full_name ? (
           <>
             <GlassCard variant="elevated" radius={26} contentStyle={styles.infoCard}>
               <View style={[styles.row, isUr && styles.rowReverse]}>
                 <View style={styles.avatarCircle}>
-                  <Text style={styles.avatarText}>{patient.full_name.slice(0, 2).toUpperCase()}</Text>
+                  <Text style={styles.avatarText}>{(patient.full_name || 'P').slice(0, 2).toUpperCase()}</Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.name, isUr && styles.urduRight]}>{patient.full_name}</Text>

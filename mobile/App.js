@@ -422,8 +422,14 @@ function MainApp() {
   };
 
   const openPatientDetail = (patientObjOrId) => {
-    const ptObj = typeof patientObjOrId === 'string' ? { id: patientObjOrId } : patientObjOrId;
-    if (!ptObj?.id) return;
+    const id = typeof patientObjOrId === 'string' ? patientObjOrId : patientObjOrId?.id;
+    if (!id) return;
+    const cached =
+      (progressData?.patients || []).find((p) => p.id === id) ||
+      (progressData?.archived_patients || []).find((p) => p.id === id);
+    const ptObj = typeof patientObjOrId === 'object' && patientObjOrId?.full_name
+      ? patientObjOrId
+      : (cached || { id });
     animateTab();
     setReviewingPlan(null);
     setPreselectedPatient(null);
