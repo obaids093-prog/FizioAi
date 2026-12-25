@@ -312,7 +312,6 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
   const isUr = lang === 'ur';
 
   const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset'
-  const [role, setRole] = useState('physio'); // 'physio' | 'patient'
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -453,7 +452,7 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
         return;
       }
       if (mode === 'signup') {
-        const res = await signUp({ email: trimmedEmail, password, fullName, role });
+        const res = await signUp({ email: trimmedEmail, password, fullName, role: 'physio' });
         if (res.access_token) {
           handleAuthSuccess(res);
           return;
@@ -540,55 +539,17 @@ export default function AuthScreen({ lang, onToggleLang, onAuthenticated }) {
                   )}
 
                   {mode === 'signup' && (
-                    <>
-                      <View style={[styles.roleRow, isUr && { flexDirection: 'row-reverse' }]}>
-                        <TouchableOpacity
-                          style={[styles.roleCard, role === 'physio' && styles.roleCardActive]}
-                          onPress={() => setRole('physio')}
-                          activeOpacity={0.85}
-                        >
-                          <View style={[styles.roleIconWrap, role === 'physio' && styles.roleIconWrapActive]}>
-                            <Ionicons
-                              name="medkit"
-                              size={18}
-                              color={role === 'physio' ? '#FFFFFF' : COLORS.primaryContainer}
-                            />
-                          </View>
-                          <Text style={[styles.roleTitle, role === 'physio' && styles.roleTitleActive]}>
-                            {t(lang, 'physioRole')}
-                          </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={[styles.roleCard, role === 'patient' && styles.roleCardActive]}
-                          onPress={() => setRole('patient')}
-                          activeOpacity={0.85}
-                        >
-                          <View style={[styles.roleIconWrap, role === 'patient' && styles.roleIconWrapActive]}>
-                            <Ionicons
-                              name="heart"
-                              size={18}
-                              color={role === 'patient' ? '#FFFFFF' : COLORS.primaryContainer}
-                            />
-                          </View>
-                          <Text style={[styles.roleTitle, role === 'patient' && styles.roleTitleActive]}>
-                            {t(lang, 'patientRole')}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      <AuthInput
-                        label={t(lang, 'fullName')}
-                        icon="person-outline"
-                        value={fullName}
-                        onChangeText={setFullName}
-                        placeholder={isUr ? 'اپنا پورا نام درج کریں' : 'Enter your full name'}
-                        hasError={errorField === 'name'}
-                        shakeKey={shakeKey}
-                        staggerIndex={1}
-                        isUr={isUr}
-                      />
-                    </>
+                    <AuthInput
+                      label={t(lang, 'fullName')}
+                      icon="person-outline"
+                      value={fullName}
+                      onChangeText={setFullName}
+                      placeholder={isUr ? 'اپنا پورا نام درج کریں' : 'Enter your full name'}
+                      hasError={errorField === 'name'}
+                      shakeKey={shakeKey}
+                      staggerIndex={1}
+                      isUr={isUr}
+                    />
                   )}
 
                   <AuthInput
@@ -787,50 +748,6 @@ const styles = StyleSheet.create({
   },
   formStack: {
     gap: 14,
-  },
-  roleRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  roleCard: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 18,
-    backgroundColor: COLORS.surfaceLow,
-    borderWidth: 1.5,
-    borderColor: COLORS.outlineVariant,
-    alignItems: 'center',
-    gap: 6,
-  },
-  roleCardActive: {
-    backgroundColor: '#FFFFFF',
-    borderColor: COLORS.primaryContainer,
-    shadowColor: COLORS.primaryContainer,
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-  },
-  roleIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  roleIconWrapActive: {
-    backgroundColor: COLORS.primaryContainer,
-  },
-  roleTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 12.5,
-    color: COLORS.muted,
-    textAlign: 'center',
-  },
-  roleTitleActive: {
-    color: COLORS.text,
   },
   eyeBtn: {
     padding: 6,
