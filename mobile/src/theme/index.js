@@ -19,22 +19,25 @@ export const COLORS = {
   peach: '#FFD9C2',
   peachStrong: '#FFC4A8',
 
-  // Ambient surfaces & glassmorphism
-  bg: '#D9F3EE',
+  // Ambient surfaces & 3D Tactile Bento
+  bg: '#F4F8F7',
+  bgCanvas: '#F4F8F7',
   bgMint: '#BDE8DC',
   bgAqua: '#D9F3EE',
   bgPeach: '#FFD9C2',
   bgCoralPeach: '#FFC4A8',
-  surfaceLow: '#EBF9F6',
-  card: 'rgba(255, 255, 255, 0.72)',
-  glass: 'rgba(255, 255, 255, 0.56)',
-  glassStrong: 'rgba(255, 255, 255, 0.78)',
-  glassBorder: 'rgba(255, 255, 255, 0.76)',
-  glassDepth: '#A6D6CB',
-  bevelHighlight: 'rgba(255, 255, 255, 0.92)',
-  bevelBottom: 'rgba(18, 54, 58, 0.14)',
+  surfaceLowest: '#FFFFFF',
+  surfaceLow: '#EDF5F3',
+  card: 'rgba(255, 255, 255, 0.92)',
+  glass: 'rgba(255, 255, 255, 0.86)',
+  glassStrong: 'rgba(255, 255, 255, 0.96)',
+  glassBorder: '#D5E6E3',
+  glassDepth: '#C2DBD5',
+  outlineVariant: '#D5E6E3',
+  bevelHighlight: 'rgba(255, 255, 255, 0.96)',
+  bevelBottom: 'rgba(18, 54, 58, 0.10)',
 
-  // Typography & outlines (WCAG AA on glass & mint-peach)
+  // Typography & outlines (WCAG AA on Bento cards & mint-peach)
   text: '#12363A',
   muted: '#36585B',
   outline: 'rgba(68, 102, 105, 0.24)',
@@ -44,6 +47,7 @@ export const COLORS = {
   // Semantic states
   error: '#FF7F61',
   errorSoft: '#FFE8E2',
+  errorBorder: 'rgba(255, 127, 97, 0.45)',
   errorText: '#8C2914',
   whatsapp: '#166E61',
 };

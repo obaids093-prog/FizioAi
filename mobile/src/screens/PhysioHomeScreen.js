@@ -29,26 +29,78 @@ function WakeBanner({ isUr }) {
   );
 }
 
+function computeAvgAdherence(data) {
+  const cards = Array.isArray(data?.patient_cards) ? data.patient_cards : [];
+  if (cards.length > 0) {
+    const sum = cards.reduce((acc, c) => acc + (Number(c.today_progress_pct) || 0), 0);
+    return Math.round(sum / cards.length);
+  }
+  return 0;
+}
+
 function HomeKpiRow({ data, painAlerts, isUr }) {
+  const avgAdherence = computeAvgAdherence(data);
   return (
     <AnimatedEnter index={0}>
-      <View style={styles.kpiRow}>
-        <GlassCard variant="default" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
-          <Text style={styles.kpiNum}>{data?.total_patients ?? 0}</Text>
-          <Text style={styles.kpiLbl}>{isUr ? 'مریض' : 'Patients'}</Text>
-        </GlassCard>
-        <GlassCard variant="default" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
-          <Text style={styles.kpiNum}>{data?.total_plans ?? 0}</Text>
-          <Text style={styles.kpiLbl}>{isUr ? 'پلانز' : 'Plans'}</Text>
-        </GlassCard>
-        <GlassCard variant={painAlerts > 0 ? 'warning' : 'default'} radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
-          <Text style={[styles.kpiNum, painAlerts > 0 && { color: COLORS.coralText }]}>
-            {painAlerts}
-          </Text>
-          <Text style={[styles.kpiLbl, painAlerts > 0 && { color: COLORS.coralText }]}>
-            {isUr ? 'درد الرٹ' : 'Pain Alerts'}
-          </Text>
-        </GlassCard>
+      <View style={styles.bentoGrid}>
+        <View style={styles.bentoRow}>
+          <GlassCard variant="elevated" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
+            <View style={styles.kpiTopRow}>
+              <Text style={styles.kpiLbl}>{isUr ? 'فعال مریض' : 'Active Patients'}</Text>
+              <View style={styles.miniRing} />
+            </View>
+            <Text style={styles.kpiNum}>{data?.total_patients ?? 0}</Text>
+          </GlassCard>
+
+          <GlassCard variant="featured" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
+            <View style={styles.kpiTopRow}>
+              <Text style={[styles.kpiLbl, { color: 'rgba(255,255,255,0.88)' }]}>
+                {isUr ? 'کل پلانز' : 'Total Plans'}
+              </Text>
+              <View style={styles.miniBarsRow}>
+                <View style={[styles.miniBar, { height: 8, backgroundColor: 'rgba(255,255,255,0.65)' }]} />
+                <View style={[styles.miniBar, { height: 13, backgroundColor: 'rgba(255,255,255,0.85)' }]} />
+                <View style={[styles.miniBar, { height: 17, backgroundColor: '#FFFFFF' }]} />
+              </View>
+            </View>
+            <Text style={[styles.kpiNum, { color: '#FFFFFF' }]}>{data?.total_plans ?? 0}</Text>
+          </GlassCard>
+        </View>
+
+        <View style={styles.bentoRow}>
+          <GlassCard variant="elevated" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
+            <View style={styles.kpiTopRow}>
+              <Text style={styles.kpiLbl}>{isUr ? 'اوسط پابندی' : 'Adherence Avg'}</Text>
+              <View style={styles.miniBarsRow}>
+                <View style={[styles.miniBar, { height: 9, backgroundColor: COLORS.primaryTintStrong }]} />
+                <View style={[styles.miniBar, { height: 15, backgroundColor: COLORS.primary }]} />
+                <View style={[styles.miniBar, { height: 12, backgroundColor: COLORS.primaryContainer }]} />
+              </View>
+            </View>
+            <Text style={[styles.kpiNum, { color: COLORS.primaryContainer }]}>{avgAdherence}%</Text>
+          </GlassCard>
+
+          <GlassCard
+            variant={painAlerts > 0 ? 'warning' : 'elevated'}
+            radius={22}
+            style={styles.kpiWrap}
+            contentStyle={styles.kpiCard}
+          >
+            <View style={styles.kpiTopRow}>
+              <Text style={[styles.kpiLbl, painAlerts > 0 && { color: COLORS.coralText }]}>
+                {isUr ? 'درد اور کال بیک' : 'Pain & Callbacks'}
+              </Text>
+              <Ionicons
+                name={painAlerts > 0 ? 'alert-circle' : 'checkmark-circle-outline'}
+                size={18}
+                color={painAlerts > 0 ? COLORS.coralText : COLORS.primaryContainer}
+              />
+            </View>
+            <Text style={[styles.kpiNum, painAlerts > 0 && { color: COLORS.coralText }]}>
+              {painAlerts}
+            </Text>
+          </GlassCard>
+        </View>
       </View>
     </AnimatedEnter>
   );
@@ -292,11 +344,23 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primaryContainer },
-  kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  bentoGrid: { gap: 10, marginBottom: 14 },
+  bentoRow: { flexDirection: 'row', gap: 10 },
   kpiWrap: { flex: 1 },
-  kpiCard: { padding: 14, alignItems: 'center' },
-  kpiNum: { fontFamily: FONTS.extraBold, fontSize: 22, color: COLORS.primaryContainer },
-  kpiLbl: { fontFamily: FONTS.semiBold, fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  kpiCard: { padding: 14, justifyContent: 'space-between', minHeight: 92 },
+  kpiTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
+  miniRing: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 3,
+    borderColor: COLORS.primaryContainer,
+    borderTopColor: COLORS.primaryTintStrong,
+  },
+  miniBarsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 18 },
+  miniBar: { width: 3.5, borderRadius: 2 },
+  kpiNum: { fontFamily: FONTS.extraBold, fontSize: 26, color: COLORS.text, marginTop: 8 },
+  kpiLbl: { fontFamily: FONTS.semiBold, fontSize: 12, color: COLORS.muted, flex: 1 },
   heroMicWrap: { marginBottom: 18 },
   heroMicCard: { padding: 22, alignItems: 'center', gap: 16 },
   sectionHeading: { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.text, marginBottom: 10 },

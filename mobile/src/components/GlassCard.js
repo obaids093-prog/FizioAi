@@ -17,44 +17,60 @@ export default function GlassCard({
   children,
   style,
   contentStyle,
-  intensity = 38,
-  variant = 'default', // 'default' | 'elevated' | 'pill' | 'tint' | 'warning'
+  intensity = 34,
+  variant = 'default', // 'default' | 'elevated' | 'pill' | 'tint' | 'warning' | 'featured'
   radius = RADIUS.card,
 }) {
   const variantBg = {
-    default: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 255, 255, 0.56)' : 'rgba(255, 255, 255, 0.84)',
-    elevated: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 255, 255, 0.68)' : 'rgba(255, 255, 255, 0.90)',
-    pill: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 255, 255, 0.66)' : 'rgba(255, 255, 255, 0.88)',
-    tint: SUPPORTS_NATIVE_BLUR ? 'rgba(217, 243, 238, 0.72)' : 'rgba(217, 243, 238, 0.92)',
-    warning: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 232, 226, 0.82)' : '#FFE8E2',
-  }[variant] || 'rgba(255, 255, 255, 0.78)';
+    default: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 255, 255, 0.88)' : '#FFFFFF',
+    elevated: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 255, 255, 0.95)' : '#FFFFFF',
+    pill: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 255, 255, 0.92)' : '#FFFFFF',
+    tint: SUPPORTS_NATIVE_BLUR ? 'rgba(227, 244, 241, 0.92)' : '#E3F4F1',
+    warning: SUPPORTS_NATIVE_BLUR ? 'rgba(255, 232, 226, 0.94)' : '#FFE8E2',
+    featured: COLORS.primaryContainer,
+  }[variant] || '#FFFFFF';
 
   const borderColor = variant === 'warning'
     ? 'rgba(255, 127, 97, 0.42)'
-    : COLORS.glassBorder;
+    : variant === 'featured'
+      ? COLORS.primaryDepth
+      : COLORS.outlineVariant;
 
   const bevelStyle = {
     borderRadius: radius,
     borderColor,
     borderTopWidth: 1.5,
-    borderTopColor: variant === 'warning' ? 'rgba(255, 235, 228, 0.95)' : COLORS.bevelHighlight,
-    borderBottomColor: variant === 'warning' ? 'rgba(201, 78, 50, 0.25)' : COLORS.bevelBottom,
+    borderTopColor: variant === 'warning'
+      ? 'rgba(255, 235, 228, 0.95)'
+      : variant === 'featured'
+        ? 'rgba(255, 255, 255, 0.24)'
+        : COLORS.bevelHighlight,
+    borderBottomWidth: variant === 'featured' ? 3 : 1,
+    borderBottomColor: variant === 'warning'
+      ? 'rgba(201, 78, 50, 0.22)'
+      : variant === 'featured'
+        ? COLORS.primaryDepth
+        : COLORS.bevelBottom,
   };
 
-  if (!SUPPORTS_NATIVE_BLUR) {
+  if (!SUPPORTS_NATIVE_BLUR || variant === 'featured') {
     return (
       <View
         style={[
           styles.shell,
+          variant === 'featured' && styles.featuredShadow,
           bevelStyle,
           { backgroundColor: variantBg },
           style,
           contentStyle,
         ]}
       >
-        {variant === 'elevated' && (
+        {(variant === 'elevated' || variant === 'featured') && (
           <LinearGradient
-            colors={['rgba(255, 255, 255, 0.36)', 'rgba(255, 255, 255, 0)']}
+            colors={[
+              variant === 'featured' ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.55)',
+              'rgba(255, 255, 255, 0)',
+            ]}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             pointerEvents="none"
@@ -77,7 +93,7 @@ export default function GlassCard({
       <View style={[styles.innerTint, { backgroundColor: variantBg }, contentStyle]}>
         {variant === 'elevated' && (
           <LinearGradient
-            colors={['rgba(255, 255, 255, 0.34)', 'rgba(255, 255, 255, 0)']}
+            colors={['rgba(255, 255, 255, 0.45)', 'rgba(255, 255, 255, 0)']}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             pointerEvents="none"
@@ -95,10 +111,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     shadowColor: COLORS.shadow,
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 4,
+  },
+  featuredShadow: {
+    shadowColor: COLORS.primaryContainer,
+    shadowOpacity: 0.24,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
   },
   innerTint: {
     width: '100%',

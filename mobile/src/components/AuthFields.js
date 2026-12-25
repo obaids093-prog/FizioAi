@@ -162,13 +162,13 @@ export function AuthInput({
   }, [hasError, shakeKey, reducedMotion, shakeX, coralFlash]);
 
   const shellStyle = useAnimatedStyle(() => {
-    const baseBorder = interpolateColor(focusAnim.value, [0, 1], ['rgba(255, 255, 255, 0.85)', COLORS.primary]);
+    const baseBorder = interpolateColor(focusAnim.value, [0, 1], [COLORS.outlineVariant, COLORS.primary]);
     const borderColor = hasError
       ? interpolateColor(coralFlash.value, [0, 1], [COLORS.coral, '#FF5C39'])
       : baseBorder;
-    const normalBg = interpolateColor(focusAnim.value, [0, 1], ['rgba(255, 255, 255, 0.65)', 'rgba(255, 255, 255, 0.92)']);
+    const normalBg = interpolateColor(focusAnim.value, [0, 1], [COLORS.surfaceLow, '#FFFFFF']);
     const backgroundColor = hasError
-      ? interpolateColor(coralFlash.value, [0, 1], [normalBg, 'rgba(255, 232, 226, 0.92)'])
+      ? interpolateColor(coralFlash.value, [0, 1], [normalBg, 'rgba(255, 232, 226, 0.96)'])
       : normalBg;
     return {
       borderColor,
@@ -265,12 +265,24 @@ function StrengthSegment({ index, scoreAnim, activeColor }) {
 /**
  * 58px primary CTA button with 0.97 press scale and spinning ring loading state.
  */
-export function AnimatedCtaButton({ label, loadingLabel, loading, onPress, staggerIndex = 3 }) {
+export function AnimatedCtaButton({
+  label,
+  loadingLabel,
+  loading,
+  onPress,
+  staggerIndex = 3,
+  variant = 'teal', // 'teal' | 'coral'
+}) {
   const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(1);
+  const press = useSharedValue(0);
   const spin = useSharedValue(0);
   const enterOpacity = useSharedValue(reducedMotion ? 1 : 0);
   const enterY = useSharedValue(reducedMotion ? 0 : 12);
+  const isCoral = variant === 'coral';
+  const fg = isCoral ? COLORS.text : '#FFFFFF';
+  const bg = isCoral ? COLORS.coral : COLORS.primaryContainer;
+  const depthBg = isCoral ? COLORS.coralDepth : COLORS.primaryDepth;
+  const badgeBg = isCoral ? 'rgba(18, 54, 58, 0.12)' : 'rgba(255, 255, 255, 0.2)';
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -293,9 +305,16 @@ export function AnimatedCtaButton({ label, loadingLabel, loading, onPress, stagg
     );
   }, [loading, reducedMotion, spin, label]);
 
-  const btnStyle = useAnimatedStyle(() => ({
+  const outerStyle = useAnimatedStyle(() => ({
     opacity: loading ? 0.95 : enterOpacity.value,
-    transform: [{ translateY: enterY.value }, { scale: scale.value }],
+    transform: [{ translateY: enterY.value }],
+  }));
+
+  const capStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: press.value * 3.5 },
+      { scale: 1 - press.value * 0.015 },
+    ],
   }));
 
   const spinnerStyle = useAnimatedStyle(() => ({
@@ -304,14 +323,14 @@ export function AnimatedCtaButton({ label, loadingLabel, loading, onPress, stagg
 
   const handlePressIn = () => {
     if (loading) return;
-    logLoginAnim('button_press_scale', 'scale=0.97 + haptic');
+    logLoginAnim('button_press_scale', 'scale=0.985 + 3d depression + haptic');
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    if (!reducedMotion) scale.value = withSpring(0.97, { damping: 16, stiffness: 300 });
+    if (!reducedMotion) press.value = withSpring(1, { damping: 16, stiffness: 360 });
   };
   const handlePressOut = () => {
-    if (!reducedMotion) scale.value = withSpring(1, { damping: 16, stiffness: 300 });
+    if (!reducedMotion) press.value = withSpring(0, { damping: 14, stiffness: 280 });
   };
 
   return (
@@ -322,18 +341,23 @@ export function AnimatedCtaButton({ label, loadingLabel, loading, onPress, stagg
       disabled={loading}
       accessibilityLabel={loading ? loadingLabel : label}
     >
-      <Animated.View style={[styles.ctaBtn, btnStyle]}>
-        {loading ? (
-          <>
-            <Animated.View style={[styles.spinnerRing, spinnerStyle]} />
-            <Text style={styles.ctaText}>{loadingLabel}</Text>
-          </>
-        ) : (
-          <>
-            <Text style={styles.ctaText}>{label}</Text>
-            <Ionicons name="arrow-forward" size={20} color="#fff" />
-          </>
-        )}
+      <Animated.View style={[styles.ctaSlot, outerStyle]}>
+        <View pointerEvents="none" style={[styles.ctaDepthBase, { backgroundColor: depthBg }]} />
+        <Animated.View style={[styles.ctaBtn, { backgroundColor: bg }, capStyle]}>
+          {loading ? (
+            <>
+              <Animated.View style={[styles.spinnerRing, { borderTopColor: fg }, spinnerStyle]} />
+              <Text style={[styles.ctaText, { color: fg }]}>{loadingLabel}</Text>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.ctaText, { color: fg }]}>{label}</Text>
+              <View style={[styles.ctaArrowBadge, { backgroundColor: badgeBg }]}>
+                <Ionicons name="arrow-forward" size={16} color={fg} />
+              </View>
+            </>
+          )}
+        </Animated.View>
       </Animated.View>
     </Pressable>
   );
@@ -466,20 +490,42 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.muted,
   },
+  ctaSlot: {
+    width: '100%',
+    minHeight: 60,
+    paddingBottom: 4,
+    position: 'relative',
+  },
+  ctaDepthBase: {
+    position: 'absolute',
+    left: 1,
+    right: 1,
+    top: 5,
+    bottom: 0,
+    borderRadius: 999,
+  },
   ctaBtn: {
     width: '100%',
-    minHeight: 58,
+    minHeight: 56,
     borderRadius: 999,
-    backgroundColor: COLORS.primaryContainer,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(255, 255, 255, 0.42)',
     shadowColor: COLORS.primaryContainer,
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.24,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 5,
+  },
+  ctaArrowBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   ctaText: {
     fontFamily: FONTS.bold,

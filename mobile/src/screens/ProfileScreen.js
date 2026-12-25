@@ -228,8 +228,13 @@ export default function ProfileScreen({
       >
         <ErrorBanner error={errorMsg} lang={lang} onRetry={loadProfile} />
 
+        {/* Page Title */}
+        <Text style={[styles.pageTitle, isUr && styles.urduRight]}>
+          {isUr ? 'پروفائل اور ترتیبات' : 'Profile & Settings'}
+        </Text>
+
         {/* Avatar & Identity Header */}
-        <GlassCard variant="elevated" radius={26} style={styles.cardGap} contentStyle={styles.profileTop}>
+        <GlassCard variant="elevated" radius={26} style={styles.cardGap} contentStyle={styles.profileTopCentered}>
           <ScaleButton onPress={handlePickPhoto} disabled={uploadingPhoto} style={styles.avatarWrap}>
             {avatarUrl ? (
               <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
@@ -242,19 +247,17 @@ export default function ProfileScreen({
               <Ionicons name="camera" size={14} color={COLORS.onPrimary} />
             </View>
           </ScaleButton>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.displayName, isUr && styles.urduRight]}>{fullName || 'Physiotherapist'}</Text>
-            <Text style={styles.emailText}>{session?.user?.email || ''}</Text>
-            <TouchableOpacity onPress={handlePickPhoto} disabled={uploadingPhoto}>
-              <Text style={styles.changePhotoText}>
-                {uploadingPhoto ? t(lang, 'loadingText') : t(lang, 'changePhoto')}
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <Text style={[styles.displayName, isUr && styles.urdu]}>{fullName || 'Physiotherapist'}</Text>
+          <Text style={styles.emailText}>{session?.user?.email || ''}</Text>
+          <TouchableOpacity onPress={handlePickPhoto} disabled={uploadingPhoto}>
+            <Text style={styles.changePhotoText}>
+              {uploadingPhoto ? t(lang, 'loadingText') : t(lang, 'changePhoto')}
+            </Text>
+          </TouchableOpacity>
         </GlassCard>
 
         {/* Editable Professional Details */}
-        <GlassCard variant="default" radius={26} style={styles.cardGap} contentStyle={styles.sectionCard}>
+        <GlassCard variant="elevated" radius={26} style={styles.cardGap} contentStyle={styles.sectionCard}>
           <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'fullName')}</Text>
           <TextInput
             style={[styles.input, isUr && styles.rtlInput]}
@@ -273,15 +276,29 @@ export default function ProfileScreen({
             placeholderTextColor="#7B9598"
           />
 
-          <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'phoneProfileLabel')}</Text>
-          <TextInput
-            style={[styles.input, isUr && styles.rtlInput]}
-            value={phone}
-            onChangeText={setPhone}
-            keyboardType="phone-pad"
-            placeholder={isUr ? 'فون نمبر درج کریں' : 'Enter phone number'}
-            placeholderTextColor="#7B9598"
-          />
+          <View style={[styles.twoColRow, isUr && styles.rowReverse]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'phoneProfileLabel')}</Text>
+              <TextInput
+                style={[styles.input, isUr && styles.rtlInput]}
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+                placeholder={isUr ? 'فون نمبر' : 'Phone number'}
+                placeholderTextColor="#7B9598"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'regNumberLabel')}</Text>
+              <TextInput
+                style={[styles.input, isUr && styles.rtlInput]}
+                value={regNumber}
+                onChangeText={setRegNumber}
+                placeholder={isUr ? 'رجسٹریشن' : 'License ID'}
+                placeholderTextColor="#7B9598"
+              />
+            </View>
+          </View>
 
           <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'specializationLabel')}</Text>
           <TextInput
@@ -289,15 +306,6 @@ export default function ProfileScreen({
             value={specialization}
             onChangeText={setSpecialization}
             placeholder={isUr ? 'اپنا شعبہ یا تخصص درج کریں' : 'Enter clinical specialty'}
-            placeholderTextColor="#7B9598"
-          />
-
-          <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'regNumberLabel')}</Text>
-          <TextInput
-            style={[styles.input, isUr && styles.rtlInput]}
-            value={regNumber}
-            onChangeText={setRegNumber}
-            placeholder={isUr ? 'لائسنس / رجسٹریشن نمبر' : 'Enter license or registration ID'}
             placeholderTextColor="#7B9598"
           />
 
@@ -367,8 +375,8 @@ export default function ProfileScreen({
         </GlassCard>
 
         {/* Single Logout & Delete Account */}
-        <View style={{ gap: 10 }}>
-          <PrimaryButton title={t(lang, 'logout')} icon="log-out-outline" variant="glass" onPress={onLogout} />
+        <View style={[styles.bottomActionsRow, isUr && styles.rowReverse]}>
+          <PrimaryButton title={t(lang, 'logout')} icon="log-out-outline" variant="glass" onPress={onLogout} style={{ flex: 1 }} />
           <PrimaryButton
             title={t(lang, 'deleteAccount')}
             icon="trash-outline"
@@ -377,6 +385,7 @@ export default function ProfileScreen({
               setDeleteConfirmInput('');
               setDeleteOpen(true);
             }}
+            style={{ flex: 1 }}
           />
         </View>
       </ScrollView>
@@ -477,19 +486,22 @@ export default function ProfileScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 10 },
+  pageTitle: { fontFamily: FONTS.extraBold, fontSize: 24, color: COLORS.text, marginBottom: 12 },
   cardGap: { marginBottom: 12 },
   rowReverse: { flexDirection: 'row-reverse' },
-  profileTop: { padding: 18, flexDirection: 'row', alignItems: 'center', gap: 16 },
-  avatarWrap: { position: 'relative' },
-  avatarImg: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, borderColor: '#FFFFFF' },
+  profileTopCentered: { padding: 20, alignItems: 'center', gap: 6 },
+  twoColRow: { flexDirection: 'row', gap: 10 },
+  bottomActionsRow: { flexDirection: 'row', gap: 10 },
+  avatarWrap: { position: 'relative', marginBottom: 4 },
+  avatarImg: { width: 80, height: 80, borderRadius: 40, borderWidth: 2.5, borderColor: '#FFFFFF' },
   avatarFallback: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     backgroundColor: COLORS.primaryTint,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 2.5,
     borderColor: '#FFFFFF',
   },
   avatarInitials: { fontFamily: FONTS.bold, fontSize: 22, color: COLORS.primaryContainer },

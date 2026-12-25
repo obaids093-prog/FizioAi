@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SplashScreen from 'expo-splash-screen';
@@ -42,7 +42,7 @@ function computeSplashProgress(fontsLoaded, sessionChecked, serverChecked) {
   return (fontsLoaded ? 0.34 : 0) + (sessionChecked ? 0.33 : 0) + (serverChecked ? 0.33 : 0);
 }
 
-function AppHeader({ topInset, isUr, subtitle, userName, onToggleLang }) {
+function AppHeader({ topInset, isUr, subtitle, userName, avatarUrl, onToggleLang }) {
   return (
     <View
       style={[
@@ -52,7 +52,11 @@ function AppHeader({ topInset, isUr, subtitle, userName, onToggleLang }) {
       ]}
     >
       <View style={[styles.brandRow, isUr && styles.rowReverse]}>
-        <Logo size={42} />
+        {avatarUrl ? (
+          <Image source={{ uri: avatarUrl }} style={styles.headerAvatar} />
+        ) : (
+          <Logo size={42} />
+        )}
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.subBrand, isUr && { textAlign: 'right' }]}>
             {subtitle}
@@ -63,10 +67,12 @@ function AppHeader({ topInset, isUr, subtitle, userName, onToggleLang }) {
 
       <ScaleButton onPress={onToggleLang} accessibilityLabel="Toggle language EN or Urdu">
         <GlassCard variant="pill" radius={22} contentStyle={styles.headerActionBtn}>
-          <Ionicons name="language" size={16} color={COLORS.primaryContainer} />
-          <Text style={styles.langEn}>EN</Text>
-          <View style={styles.langSep} />
-          <Text style={styles.langUr}>اردو</Text>
+          <View style={[styles.langChip, !isUr && styles.langChipActive]}>
+            <Text style={[styles.langEn, !isUr && styles.langChipTextActive]}>EN</Text>
+          </View>
+          <View style={[styles.langChip, isUr && styles.langChipActive]}>
+            <Text style={[styles.langUr, isUr && styles.langChipTextActive]}>اردو</Text>
+          </View>
         </GlassCard>
       </ScaleButton>
     </View>
@@ -499,6 +505,7 @@ function MainApp() {
           isUr={isUr}
           subtitle={subtitle}
           userName={userName}
+          avatarUrl={profileData?.avatar_url}
           onToggleLang={toggleLang}
         />
 
@@ -596,20 +603,36 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: COLORS.text,
   },
+  headerAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
   subBrand: {
     fontFamily: FONTS.semiBold,
     fontSize: 12,
     color: COLORS.muted,
   },
   headerActionBtn: {
-    minHeight: 38,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 36,
+    padding: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
     flexShrink: 0,
+  },
+  langChip: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langChipActive: {
+    backgroundColor: COLORS.primaryContainer,
   },
   langEn: {
     fontFamily: FONTS.bold,
@@ -617,15 +640,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
-  langSep: {
-    width: 1,
-    height: 14,
-    backgroundColor: COLORS.glassBorder,
-  },
   langUr: {
     fontWeight: '700',
     color: COLORS.primaryContainer,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  langChipTextActive: {
+    color: '#FFFFFF',
   },
 });

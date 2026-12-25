@@ -12,8 +12,8 @@ export default function GradientBackground({ children, style, showOrbs = true })
   return (
     <View style={[styles.root, style]}>
       <LinearGradient
-        colors={GRADIENTS.mintToPeach}
-        locations={GRADIENTS.mintToPeachLocations}
+        colors={['#EBF7F4', '#F4F8F7', '#FFF4EE', '#FFE7DA']}
+        locations={[0, 0.36, 0.72, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -59,6 +59,6 @@ export default function GradientBackground({ children, style, showOrbs = true })
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#D9F3EE',
+    backgroundColor: '#F4F8F7',
   },
 });

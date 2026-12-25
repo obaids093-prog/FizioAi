@@ -187,6 +187,17 @@ export default function PlansListScreen({
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadPlans} tintColor={COLORS.primary} />}
       >
+        {/* Header Row: Plans Title + New Plan 3D Pill */}
+        <View style={[styles.pageHeaderRow, isUr && styles.rowReverse]}>
+          <Text style={[styles.pageTitle, isUr && styles.urduRight]}>{t(lang, 'tabPlans')}</Text>
+          {onGoRecord ? (
+            <ScaleButton style={styles.newPlanPill} depth={2} onPress={onGoRecord}>
+              <Ionicons name="add" size={16} color={COLORS.onPrimary} />
+              <Text style={styles.newPlanPillText}>{t(lang, 'tabNewPlan')}</Text>
+            </ScaleButton>
+          ) : null}
+        </View>
+
         {/* Filter Chips */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
           <View style={[styles.chipRow, isUr && styles.rowReverse]}>
@@ -359,15 +370,39 @@ export default function PlansListScreen({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 10 },
+  pageHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+    gap: 10,
+  },
+  pageTitle: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 24,
+    color: COLORS.text,
+  },
+  newPlanPill: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: COLORS.primaryContainer,
+    borderBottomWidth: 3,
+    borderBottomColor: COLORS.primaryDepth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  newPlanPillText: { fontFamily: FONTS.bold, fontSize: 12.5, color: COLORS.onPrimary },
   chipRow: { flexDirection: 'row', gap: 8 },
   rowReverse: { flexDirection: 'row-reverse' },
   filterChip: {
-    paddingHorizontal: 15,
+    paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.74)',
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: COLORS.glassBorder,
+    borderColor: COLORS.outlineVariant,
   },
   filterChipActive: { backgroundColor: COLORS.primaryContainer, borderColor: COLORS.primaryContainer },
   filterText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.text },

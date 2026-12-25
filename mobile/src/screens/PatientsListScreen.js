@@ -229,7 +229,23 @@ export default function PatientsListScreen({
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isBusy} onRefresh={handleFullRefresh} tintColor={COLORS.primary} />}
       >
-        {/* Full-width Search Bar (own row so Add Patient never overlaps) */}
+        {/* Header Row: Patients Title + Dedicated Add Patient 3D Pill */}
+        <View style={[styles.pageHeaderRow, isUr && styles.rowReverse]}>
+          <Text style={[styles.pageTitle, isUr && styles.urduRight]}>{t(lang, 'tabPatients')}</Text>
+          <ScaleButton
+            style={styles.addBtn}
+            depth={2}
+            onPress={() => {
+              setEditingPatient(null);
+              setFormOpen(true);
+            }}
+          >
+            <Ionicons name="add" size={16} color={COLORS.onPrimary} />
+            <Text style={styles.addBtnText}>{t(lang, 'addPatient')}</Text>
+          </ScaleButton>
+        </View>
+
+        {/* Full-width Search Pill */}
         <View style={[styles.searchWrap, isUr && styles.rowReverse]}>
           <Ionicons name="search" size={18} color={COLORS.muted} />
           <TextInput
@@ -246,36 +262,23 @@ export default function PatientsListScreen({
           ) : null}
         </View>
 
-        {/* Row 2: Filter Chips + Dedicated Add Patient Button */}
-        <View style={[styles.controlsRow, isUr && styles.rowReverse]}>
-          <View style={[styles.filterRow, isUr && styles.rowReverse]}>
-            <ScaleButton
-              style={[styles.filterChip, filterMode === 'active' && styles.filterChipActive]}
-              onPress={() => setFilterMode('active')}
-            >
-              <Text style={[styles.filterText, filterMode === 'active' && styles.filterTextActive]}>
-                {t(lang, 'activeFilter')}
-              </Text>
-            </ScaleButton>
-            <ScaleButton
-              style={[styles.filterChip, filterMode === 'archived' && styles.filterChipActive]}
-              onPress={() => setFilterMode('archived')}
-            >
-              <Text style={[styles.filterText, filterMode === 'archived' && styles.filterTextActive]}>
-                {t(lang, 'archivedFilter')}
-              </Text>
-            </ScaleButton>
-          </View>
-
+        {/* Segmented Active / Archived Switch */}
+        <View style={[styles.filterTrack, isUr && styles.rowReverse]}>
           <ScaleButton
-            style={styles.addBtn}
-            onPress={() => {
-              setEditingPatient(null);
-              setFormOpen(true);
-            }}
+            style={[styles.filterSegment, filterMode === 'active' && styles.filterSegmentActive]}
+            onPress={() => setFilterMode('active')}
           >
-            <Ionicons name="person-add" size={16} color={COLORS.onPrimary} />
-            <Text style={styles.addBtnText}>{t(lang, 'addPatient')}</Text>
+            <Text style={[styles.filterText, filterMode === 'active' && styles.filterTextActive]}>
+              {t(lang, 'activeFilter')}
+            </Text>
+          </ScaleButton>
+          <ScaleButton
+            style={[styles.filterSegment, filterMode === 'archived' && styles.filterSegmentActive]}
+            onPress={() => setFilterMode('archived')}
+          >
+            <Text style={[styles.filterText, filterMode === 'archived' && styles.filterTextActive]}>
+              {t(lang, 'archivedFilter')}
+            </Text>
           </ScaleButton>
         </View>
 
@@ -348,49 +351,65 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   container: { flex: 1, paddingHorizontal: 16, paddingTop: 10 },
   rowReverse: { flexDirection: 'row-reverse' },
+  pageHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+    gap: 10,
+  },
+  pageTitle: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 24,
+    color: COLORS.text,
+  },
   searchWrap: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.88)',
-    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: COLORS.glassBorder,
-    paddingHorizontal: 14,
-    height: 46,
-    marginBottom: 10,
+    borderColor: COLORS.outlineVariant,
+    paddingHorizontal: 16,
+    height: 48,
+    marginBottom: 12,
   },
   searchInput: { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: COLORS.text },
-  controlsRow: {
+  filterTrack: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
+    backgroundColor: COLORS.surfaceLow,
+    borderRadius: 999,
+    padding: 4,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
     marginBottom: 14,
   },
-  filterRow: { flexDirection: 'row', gap: 8 },
-  addBtn: {
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 20,
+  filterSegment: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterSegmentActive: {
     backgroundColor: COLORS.primaryContainer,
+  },
+  addBtn: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: COLORS.primaryContainer,
+    borderBottomWidth: 3,
+    borderBottomColor: COLORS.primaryDepth,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
-  addBtnText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.onPrimary },
-  filterChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.74)',
-    borderWidth: 1,
-    borderColor: COLORS.glassBorder,
-  },
-  filterChipActive: { backgroundColor: COLORS.primaryContainer, borderColor: COLORS.primaryContainer },
-  filterText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.text },
+  addBtnText: { fontFamily: FONTS.bold, fontSize: 12.5, color: COLORS.onPrimary },
+  filterText: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.muted },
   filterTextActive: { color: COLORS.onPrimary },
   swipeWrap: { marginBottom: 12 },
   patientCardContent: { flexDirection: 'row', alignItems: 'center', padding: 15, gap: 14 },

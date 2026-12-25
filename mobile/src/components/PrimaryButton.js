@@ -89,21 +89,35 @@ export default function PrimaryButton({
     ],
   }));
 
-  const renderContent = () => (
-    <View style={styles.innerRow}>
-      {loading ? (
-        <ActivityIndicator size="small" color={meta.fg} />
-      ) : (
-        icon && iconPosition === 'left' && <Ionicons name={icon} size={20} color={meta.fg} />
-      )}
-      <Text numberOfLines={1} style={[styles.label, { color: meta.fg }, textStyle]}>
-        {title}
-      </Text>
-      {!loading && icon && iconPosition === 'right' && (
-        <Ionicons name={icon} size={20} color={meta.fg} />
-      )}
-    </View>
-  );
+  const renderContent = () => {
+    const showRightBadge = !loading && icon && iconPosition === 'right' && (variant === 'teal' || variant === 'coral');
+    return (
+      <View style={styles.innerRow}>
+        {loading ? (
+          <ActivityIndicator size="small" color={meta.fg} />
+        ) : (
+          icon && iconPosition === 'left' && <Ionicons name={icon} size={20} color={meta.fg} />
+        )}
+        <Text numberOfLines={1} style={[styles.label, { color: meta.fg }, textStyle]}>
+          {title}
+        </Text>
+        {!loading && icon && iconPosition === 'right' && (
+          showRightBadge ? (
+            <View
+              style={[
+                styles.trailingBadge,
+                { backgroundColor: variant === 'teal' ? 'rgba(255,255,255,0.2)' : 'rgba(18,54,58,0.12)' },
+              ]}
+            >
+              <Ionicons name={icon} size={16} color={meta.fg} />
+            </View>
+          ) : (
+            <Ionicons name={icon} size={20} color={meta.fg} />
+          )
+        )}
+      </View>
+    );
+  };
 
   return (
     <Pressable
@@ -202,9 +216,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
     paddingHorizontal: 18,
     minHeight: 54,
+  },
+  trailingBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
     fontFamily: FONTS.bold,
@@ -225,9 +246,9 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   glassSurface: {
-    backgroundColor: 'rgba(255, 255, 255, 0.84)',
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.2,
+    borderColor: COLORS.outlineVariant,
   },
   dangerSurface: {
     backgroundColor: COLORS.coralSoft,

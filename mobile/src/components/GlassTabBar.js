@@ -91,17 +91,17 @@ export default function GlassTabBar({ tabs, activeTabId, onTabPress, bottomInset
                     <View
                       style={[
                         styles.centerHalo,
-                        active && styles.centerHaloActive,
+                        styles.centerHaloActive,
                       ]}
                     >
                       <View
                         style={[
                           styles.centerBase3d,
-                          { backgroundColor: active ? COLORS.coralDepth : COLORS.primaryDepth },
+                          { backgroundColor: COLORS.coralDepth },
                         ]}
                       >
                         <LinearGradient
-                          colors={active ? GRADIENTS.coralButton : GRADIENTS.tealButton}
+                          colors={GRADIENTS.coralButton}
                           start={{ x: 0.12, y: 0 }}
                           end={{ x: 0.88, y: 1 }}
                           style={[styles.centerFab, active && styles.centerFabActive]}
@@ -110,7 +110,7 @@ export default function GlassTabBar({ tabs, activeTabId, onTabPress, bottomInset
                           <Ionicons
                             name={item.icon || 'mic'}
                             size={24}
-                            color={active ? COLORS.text : COLORS.onPrimary}
+                            color={COLORS.text}
                           />
                         </LinearGradient>
                       </View>

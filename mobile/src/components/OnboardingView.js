@@ -120,9 +120,11 @@ export default function OnboardingView({ lang = 'en', onToggleLang, onFinish }) 
 
         {/* Step Indicator Row */}
         <View style={styles.progressRow}>
-          <Text style={styles.stepLabel}>
-            {`${String(index + 1).padStart(2, '0')} / ${String(SLIDES.length).padStart(2, '0')}`}
-          </Text>
+          <View style={styles.stepPillBadge}>
+            <Text style={styles.stepLabel}>
+              {`${String(index + 1).padStart(2, '0')} / ${String(SLIDES.length).padStart(2, '0')}`}
+            </Text>
+          </View>
           <View style={styles.stepPills}>
             {SLIDES.map((_, i) => (
               <View
@@ -162,6 +164,9 @@ export default function OnboardingView({ lang = 'en', onToggleLang, onFinish }) 
 
             <Text style={[styles.desc, isUr && styles.urduBody]}>
               {isUr ? slide.descUr : slide.descEn}
+            </Text>
+            <Text style={[styles.descSecondary, isUr ? styles.descEnSecondary : styles.urduSecondary]}>
+              {isUr ? slide.descEn : slide.titleUr}
             </Text>
           </GlassCard>
         </View>
@@ -290,6 +295,14 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 12,
   },
+  stepPillBadge: {
+    backgroundColor: COLORS.surfaceLowest,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+  },
   stepLabel: {
     fontFamily: FONTS.bold,
     fontSize: 12,
@@ -381,6 +394,30 @@ const styles = StyleSheet.create({
   urduBody: {
     fontFamily: FONTS.urduRegular,
     lineHeight: 32,
+    writingDirection: 'rtl',
+  },
+  urduPreview: {
+    fontFamily: FONTS.urduBold,
+    fontSize: 16,
+    lineHeight: 34,
+    color: COLORS.primaryContainer,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  descSecondary: {
+    marginTop: 10,
+    textAlign: 'center',
+    color: COLORS.primaryContainer,
+  },
+  descEnSecondary: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  urduSecondary: {
+    fontFamily: FONTS.urduBold,
+    fontSize: 17,
+    lineHeight: 36,
     writingDirection: 'rtl',
   },
   footer: {
