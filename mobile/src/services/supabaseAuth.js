@@ -55,7 +55,12 @@ export async function getSession() {
     const parsed = JSON.parse(raw);
     if (!parsed?.access_token) return null;
     if (parsed.expires_at && parsed.expires_at * 1000 < Date.now() + 30000 && parsed.refresh_token) {
-      return await refreshSession(parsed.refresh_token);
+      try {
+        return await refreshSession(parsed.refresh_token);
+      } catch {
+        await saveSession(null);
+        return null;
+      }
     }
     return parsed;
   } catch {

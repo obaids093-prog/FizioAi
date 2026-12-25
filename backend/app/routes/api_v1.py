@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, g, jsonify, request
@@ -16,7 +17,7 @@ from app.schemas.plan_schemas import (
     ProfileUpdateRequest,
     UpdatePlanRequest,
 )
-from app.services.db import DatabaseError, MigrationRequiredError, db
+from app.services.db import DatabaseError, MigrationRequiredError, RoleForbiddenError, db
 from app.services.gemini_service import AIServiceError, generate_rehab_plan, transcribe_audio
 from app.services.share_service import compute_expiry, generate_share_token, is_share_link_active
 
@@ -66,6 +67,13 @@ ALLOWED_IMAGE_MIMES = {
     "image/png": "png",
     "image/webp": "webp",
 }
+
+
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
+
+
+def _is_safe_id(val: str | None) -> bool:
+    return isinstance(val, str) and bool(_SAFE_ID_RE.match(val))
 
 
 def _now_iso() -> str:
@@ -234,7 +242,10 @@ def _build_patient_card(pt: dict, plans: list, all_exercises: list, today_comple
 def _ensure_physio_profile(user_id: str) -> dict:
     rows = db.select("profiles", {"id": f"eq.{user_id}", "select": "*"})
     if rows:
-        return _normalize_profile(rows[0])
+        prof = rows[0]
+        if prof.get("role") and prof["role"] != "physio":
+            raise RoleForbiddenError("Physiotherapist role required.")
+        return _normalize_profile(prof)
     inserted = db.insert(
         "profiles",
         {"id": user_id, "role": "physio", "full_name": "", "whatsapp_template": DEFAULT_WHATSAPP_TEMPLATE},
@@ -380,6 +391,8 @@ def create_patient():
 @api_v1.get("/patients/<patient_id>")
 @require_auth(roles=["physio"])
 def get_patient(patient_id: str):
+    if not _is_safe_id(patient_id):
+        return jsonify({"error": "Invalid patient ID."}), 400
     try:
         rows = db.select("patients", {"id": f"eq.{patient_id}", "physio_id": f"eq.{g.user_id}", "select": "*"})
         if not rows:
@@ -1134,10 +1147,21 @@ def record_completion():
             if not patients:
                 return jsonify({"error": "You are not assigned to this plan."}), 403
 
+        ex_match = db.select(
+            "plan_exercises",
+            {"id": f"eq.{req.plan_exercise_id}", "plan_id": f"eq.{req.plan_id}", "select": "id"},
+        )
+        if not ex_match:
+            return jsonify({"error": "Exercise does not belong to this plan."}), 404
+
         if not req.completed:
             db.delete(
                 "completions",
-                {"plan_exercise_id": f"eq.{req.plan_exercise_id}", "completed_date": f"eq.{today_str}"},
+                {
+                    "plan_id": f"eq.{req.plan_id}",
+                    "plan_exercise_id": f"eq.{req.plan_exercise_id}",
+                    "completed_date": f"eq.{today_str}",
+                },
             )
             return jsonify({"completed": False, "plan_exercise_id": req.plan_exercise_id})
 
@@ -1199,6 +1223,13 @@ def create_callback_request():
             patient_id = patients[0]["id"]
             physio_id = patients[0]["physio_id"]
             plan_id = req.plan_id
+            if plan_id:
+                owned_plans = db.select(
+                    "plans",
+                    {"id": f"eq.{plan_id}", "patient_id": f"eq.{patient_id}", "select": "id"},
+                )
+                if not owned_plans:
+                    return jsonify({"error": "You are not assigned to this plan."}), 403
 
         try:
             rows = db.insert(
@@ -1227,6 +1258,8 @@ def create_callback_request():
 @require_auth(roles=["physio"])
 @limiter.limit("60 per hour")
 def resolve_callback_request(callback_id: str):
+    if not _is_safe_id(callback_id):
+        return jsonify({"error": "Invalid callback ID."}), 400
     try:
         try:
             updated = db.update(

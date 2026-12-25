@@ -634,3 +634,108 @@ def test_pain_analytics_and_callbacks(client, monkeypatch):
     assert res_degraded.status_code == 200
     assert res_degraded.get_json()["callbacks"] == []
     assert res_degraded.get_json()["callback_migration_ready"] is False
+
+
+def test_owasp_security_guards(client, monkeypatch):
+    future = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
+    today_str = datetime.now(timezone.utc).date().isoformat()
+    store = {
+        "profiles": [{"id": "pat-real", "role": "patient", "full_name": "Real Patient"}],
+        "patients": [
+            {"id": "patient-a", "physio_id": "physio-1", "user_id": "pat-real", "full_name": "Patient A"},
+            {"id": "patient-b", "physio_id": "physio-2", "user_id": "pat-other", "full_name": "Patient B"},
+        ],
+        "plans": [
+            {"id": "plan-a-0000000001", "patient_id": "patient-a", "physio_id": "physio-1", "status": "approved"},
+            {"id": "plan-b-0000000002", "patient_id": "patient-b", "physio_id": "physio-2", "status": "approved"},
+        ],
+        "plan_exercises": [
+            {"id": "ex-a-0000000001", "plan_id": "plan-a-0000000001", "title": "Heel Slides"},
+            {"id": "ex-b-0000000002", "plan_id": "plan-b-0000000002", "title": "Quad Sets"},
+        ],
+        "share_links": [
+            {"id": "link-a", "plan_id": "plan-a-0000000001", "token": "tok-plan-a-valid-1234567890", "expires_at": future, "revoked_at": None},
+        ],
+        "completions": [
+            {"id": "comp-b", "plan_id": "plan-b-0000000002", "plan_exercise_id": "ex-b-0000000002", "patient_id": "patient-b", "completed_date": today_str},
+        ],
+        "callback_requests": [],
+    }
+
+    class GuardDB:
+        def select(self, table, params=None):
+            rows = list(store[table])
+            for k, v in (params or {}).items():
+                if k in ("select", "order", "limit"):
+                    continue
+                if isinstance(v, str) and v.startswith("eq."):
+                    val = v[3:]
+                    rows = [r for r in rows if str(r.get(k)) == val]
+                elif isinstance(v, str) and v.startswith("in.("):
+                    vals = set(v[4:-1].split(","))
+                    rows = [r for r in rows if str(r.get(k)) in vals]
+            return rows
+
+        def insert(self, table, payload):
+            items = payload if isinstance(payload, list) else [payload]
+            out = []
+            for idx, item in enumerate(items):
+                rec = dict(item)
+                rec.setdefault("id", f"{table}-{len(store[table]) + idx + 1}")
+                store[table].append(rec)
+                out.append(rec)
+            return out
+
+        def update(self, table, filters, payload):
+            matched = self.select(table, filters)
+            for r in matched:
+                r.update(payload)
+            return matched
+
+        def upsert(self, table, payload, on_conflict):
+            return self.insert(table, payload)
+
+        def delete(self, table, filters):
+            matched = self.select(table, filters)
+            for r in matched:
+                store[table].remove(r)
+            return matched
+
+    from app.routes import api_v1 as routes_mod
+    monkeypatch.setattr(routes_mod, "db", GuardDB())
+
+    physio_hdr = {"Authorization": f"Bearer {make_token(user_id='physio-1', role='physio')}"}
+
+    # 1. Malformed / PostgREST-injection path identifier must return 400 cleanly
+    res_bad_id = client.get("/api/v1/patients/bad.id,drop", headers=physio_hdr)
+    assert res_bad_id.status_code == 400
+
+    res_bad_cb = client.patch("/api/v1/callbacks/bad.id,drop/resolve", headers=physio_hdr)
+    assert res_bad_cb.status_code == 400
+
+    # 2. BOLA check on POST /completions: Plan A share_token must NOT affect Plan B exercise/completion
+    res_bola_comp = client.post(
+        "/api/v1/completions",
+        json={
+            "share_token": "tok-plan-a-valid-1234567890",
+            "plan_id": "plan-a-0000000001",
+            "plan_exercise_id": "ex-b-0000000002",
+            "completed": False,
+        },
+    )
+    assert res_bola_comp.status_code == 404
+    assert len(store["completions"]) == 1  # Plan B's completion stays intact
+
+    # 3. Role tampering / privilege escalation: JWT claims physio, but DB profile says patient -> 403
+    forged_physio_hdr = {"Authorization": f"Bearer {make_token(user_id='pat-real', role='physio')}"}
+    res_priv = client.get("/api/v1/progress", headers=forged_physio_hdr)
+    assert res_priv.status_code == 403
+
+    # 4. BOLA check on POST /callbacks: patient JWT for patient-a cannot attach callback to plan-b
+    pat_hdr = {"Authorization": f"Bearer {make_token(user_id='pat-real', role='patient')}"}
+    res_bola_cb = client.post(
+        "/api/v1/callbacks",
+        headers=pat_hdr,
+        json={"plan_id": "plan-b-0000000002", "pain_level": "sharp", "note": "Need help"},
+    )
+    assert res_bola_cb.status_code == 403

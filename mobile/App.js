@@ -357,6 +357,11 @@ function MainApp() {
         setProfileData(profRes.profile);
       }
     } catch (err) {
+      if (err?.status === 401) {
+        await signOut().catch(() => {});
+        resetSessionState();
+        return;
+      }
       const cached = await getCachedProgress();
       if (cached) {
         setProgressData(cached);

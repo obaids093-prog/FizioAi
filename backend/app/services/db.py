@@ -13,6 +13,16 @@ class MigrationRequiredError(DatabaseError):
     status_code = 503
 
 
+class InvalidIdentifierError(DatabaseError):
+    code = "INVALID_ID"
+    status_code = 400
+
+
+class RoleForbiddenError(DatabaseError):
+    code = "FORBIDDEN"
+    status_code = 403
+
+
 def _raise_postgrest_error(res: requests.Response, op_label: str) -> None:
     try:
         payload = res.json() if res.content else {}
@@ -21,6 +31,8 @@ def _raise_postgrest_error(res: requests.Response, op_label: str) -> None:
     pg_code = str(payload.get("code") or "")
     pg_msg = str(payload.get("message") or "")
     low_msg = pg_msg.lower()
+    if pg_code == "22P02" or "invalid input syntax for type uuid" in low_msg:
+        raise InvalidIdentifierError("Invalid resource identifier.")
     if pg_code in ("42703", "42P01", "42501", "PGRST204", "PGRST205") or "does not exist" in low_msg or "could not find the" in low_msg or "permission denied" in low_msg:
         raise MigrationRequiredError(
             "Database migration or table privileges are required. Run the latest backend/migrations SQL scripts in Supabase SQL Editor."
