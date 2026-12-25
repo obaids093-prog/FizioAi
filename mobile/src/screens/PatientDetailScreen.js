@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, RADIUS } from '../theme';
+import { COLORS, FONTS, RADIUS, getBodyAreaLabel, getPlanStatusText } from '../theme';
 import { t } from '../i18n';
 import {
   archivePatient,
@@ -219,9 +219,9 @@ export default function PatientDetailScreen({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.name, isUr && styles.urduRight]}>{patient.full_name}</Text>
-                  <Text style={styles.metaText}>
-                    {(patient.body_area || 'general').toUpperCase()}
-                    {patient.age ? ` • ${patient.age} yrs` : ''}
+                  <Text style={[styles.metaText, isUr && styles.urduRight]}>
+                    {getBodyAreaLabel(patient.body_area, isUr)}
+                    {patient.age ? ` • ${patient.age} ${isUr ? 'سال' : 'yrs'}` : ''}
                     {` • ${plansCount} ${plansCount === 1 ? t(lang, 'planCountSingle') : t(lang, 'plansCountLabel')}`}
                   </Text>
                   {patient.phone ? <Text style={styles.phoneText}>{patient.phone}</Text> : null}
@@ -312,8 +312,8 @@ export default function PatientDetailScreen({
                     {latestActivePlan.share_url}
                   </Text>
                   {latestActivePlan.share_expires_at ? (
-                    <Text style={styles.expiryText}>
-                      Expires: {String(latestActivePlan.share_expires_at).slice(0, 10)}
+                    <Text style={[styles.expiryText, isUr && styles.urduRight]}>
+                      {isUr ? 'میعاد:' : 'Expires:'} {String(latestActivePlan.share_expires_at).slice(0, 10)}
                     </Text>
                   ) : null}
                   <View style={styles.linkActionsRow}>
@@ -359,15 +359,15 @@ export default function PatientDetailScreen({
             ) : (
               plans.map((pl) => (
                 <GlassCard key={pl.id} variant="default" radius={22} style={{ marginBottom: 10 }}>
-                  <ScaleButton style={styles.planRow} onPress={() => onOpenPlan?.(pl.id)}>
+                  <ScaleButton style={[styles.planRow, isUr && styles.rowReverse]} onPress={() => onOpenPlan?.(pl.id)}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.planArea}>{(pl.body_area || 'general').toUpperCase()}</Text>
-                      <Text style={styles.planDate}>{String(pl.created_at || '').slice(0, 10)}</Text>
+                      <Text style={[styles.planArea, isUr && styles.urduRight]}>{getBodyAreaLabel(pl.body_area, isUr)}</Text>
+                      <Text style={[styles.planDate, isUr && styles.urduRight]}>{String(pl.created_at || '').slice(0, 10)}</Text>
                     </View>
                     <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{(pl.status || 'draft').toUpperCase()}</Text>
+                      <Text style={styles.badgeText}>{getPlanStatusText(pl.status, isUr)}</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+                    <Ionicons name={isUr ? 'chevron-back' : 'chevron-forward'} size={18} color={COLORS.muted} />
                   </ScaleButton>
                 </GlassCard>
               ))

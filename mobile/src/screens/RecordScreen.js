@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInpu
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
-import { BODY_AREAS, COLORS, FONTS } from '../theme';
+import { BODY_AREAS, COLORS, FONTS, getBodyAreaLabel } from '../theme';
 import { t } from '../i18n';
 import { EXERCISE_LIBRARY } from '../data/exerciseLibrary';
 import { generatePlan, listPatients, transcribeAudioFile } from '../services/api';
@@ -205,7 +205,7 @@ export default function RecordScreen({
               </Text>
               {selectedPatient ? (
                 <Text style={[styles.pickerMeta, isUr && { textAlign: 'right' }]}>
-                  {(selectedPatient.body_area || 'general').toUpperCase()}
+                  {getBodyAreaLabel(selectedPatient.body_area, isUr)}
                   {selectedPatient.phone ? ` • ${selectedPatient.phone}` : ''}
                 </Text>
               ) : null}

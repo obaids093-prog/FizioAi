@@ -194,9 +194,9 @@ export default function PlanReviewScreen({
 
   const handleDelete = () => {
     Alert.alert(t(lang, 'deletePlan'), isUr ? 'کیا آپ واقعی یہ پلان حذف کرنا چاہتے ہیں؟' : 'Delete this plan permanently?', [
-      { text: 'Cancel', style: 'cancel' },
+      { text: isUr ? 'منسوخ' : 'Cancel', style: 'cancel' },
       {
-        text: 'Delete',
+        text: isUr ? 'حذف کریں' : 'Delete',
         style: 'destructive',
         onPress: async () => {
           setBusy(true);
@@ -218,16 +218,16 @@ export default function PlanReviewScreen({
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 132 }} showsVerticalScrollIndicator={false}>
       {onBack ? (
-        <ScaleButton style={styles.backPill} onPress={onBack}>
+        <ScaleButton style={[styles.backPill, isUr && { alignSelf: 'flex-end', flexDirection: 'row-reverse' }]} onPress={onBack}>
           <Ionicons name={isUr ? 'arrow-forward' : 'arrow-back'} size={18} color={COLORS.text} />
           <Text style={styles.backPillText}>{t(lang, 'back')}</Text>
         </ScaleButton>
       ) : null}
       <GlassCard variant="elevated" radius={28} style={styles.gap12} contentStyle={styles.card}>
-        <View style={styles.between}>
+        <View style={[styles.between, isUr && { flexDirection: 'row-reverse' }]}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>{draft.patient_name || 'Patient Plan'}</Text>
-            <View style={[styles.badge, isApproved ? styles.badgeApproved : styles.badgeDraft]}>
+            <Text style={[styles.title, isUr && { textAlign: 'right' }]}>{draft.patient_name || 'Patient Plan'}</Text>
+            <View style={[styles.badge, isApproved ? styles.badgeApproved : styles.badgeDraft, isUr && { alignSelf: 'flex-end' }]}>
               <Text style={[styles.badgeText, isApproved ? styles.badgeTextApproved : styles.badgeTextDraft]}>
                 {isApproved ? (isUr ? 'تصدیق شدہ' : 'APPROVED') : (isUr ? 'مسودہ (تصدیق باقی)' : 'DRAFT — APPROVAL REQUIRED')}
               </Text>
@@ -242,7 +242,7 @@ export default function PlanReviewScreen({
           </ScaleButton>
         </View>
 
-        <Text style={styles.label}>🇵🇰 آسان اردو ہدایات</Text>
+        <Text style={[styles.label, isUr && { textAlign: 'right' }]}>🇵🇰 آسان اردو ہدایات</Text>
         <TextInput
           style={[styles.input, styles.urduInput]}
           multiline
@@ -250,7 +250,7 @@ export default function PlanReviewScreen({
           onChangeText={v => setDraft({ ...draft, urdu_simple: v })}
         />
 
-        <Text style={styles.label}>🇬🇧 Simple English Guidance</Text>
+        <Text style={[styles.label, isUr && { textAlign: 'right' }]}>🇬🇧 Simple English Guidance</Text>
         <TextInput
           style={styles.input}
           multiline
@@ -258,15 +258,15 @@ export default function PlanReviewScreen({
           onChangeText={v => setDraft({ ...draft, english_simple: v })}
         />
 
-        <View style={styles.warnBox}>
+        <View style={[styles.warnBox, isUr && { flexDirection: 'row-reverse' }]}>
           <Ionicons name="warning" size={18} color={COLORS.errorText} />
-          <Text style={styles.warnText}>{isUr ? draft.precautions_urdu : draft.precautions_english}</Text>
+          <Text style={[styles.warnText, isUr && { textAlign: 'right' }]}>{isUr ? draft.precautions_urdu : draft.precautions_english}</Text>
         </View>
       </GlassCard>
 
       {(draft.exercises || []).map((ex, idx) => (
         <GlassCard key={ex.id || idx} variant="default" radius={28} style={styles.gap12} contentStyle={styles.card}>
-          <View style={styles.between}>
+          <View style={[styles.between, isUr && { flexDirection: 'row-reverse' }]}>
             <ExerciseMedia exercise={ex} bodyArea={draft.body_area} size={64} />
             <ScaleButton style={styles.softBtn} onPress={() => attachPhoto(idx)}>
               <Ionicons name="camera" size={16} color={COLORS.primaryContainer} />
@@ -274,31 +274,37 @@ export default function PlanReviewScreen({
             </ScaleButton>
           </View>
 
-          <Text style={styles.label}>Title (EN / UR)</Text>
+          <Text style={[styles.label, isUr && { textAlign: 'right' }]}>
+            {isUr ? 'ورزش کا نام (انگلش / اردو)' : 'Title (EN / UR)'}
+          </Text>
           <TextInput style={styles.input} value={ex.title} onChangeText={v => updateExercise(idx, { title: v })} />
           <TextInput style={[styles.input, styles.urduInput, { marginTop: 6 }]} value={ex.title_ur} onChangeText={v => updateExercise(idx, { title_ur: v })} />
 
-          <Text style={styles.label}>Steps (EN / UR)</Text>
+          <Text style={[styles.label, isUr && { textAlign: 'right' }]}>
+            {isUr ? 'ورزش کا طریقہ (انگلش / اردو)' : 'Steps (EN / UR)'}
+          </Text>
           <TextInput style={styles.input} multiline value={ex.steps_en} onChangeText={v => updateExercise(idx, { steps_en: v })} />
           <TextInput style={[styles.input, styles.urduInput, { marginTop: 6 }]} multiline value={ex.steps_ur} onChangeText={v => updateExercise(idx, { steps_ur: v })} />
 
-          <View style={styles.numRow}>
+          <View style={[styles.numRow, isUr && { flexDirection: 'row-reverse' }]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Sets</Text>
+              <Text style={[styles.label, isUr && { textAlign: 'right' }]}>{isUr ? 'سیٹ' : 'Sets'}</Text>
               <TextInput style={styles.input} keyboardType="numeric" value={String(ex.sets)} onChangeText={v => updateExercise(idx, { sets: parseInt(v, 10) || 1 })} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Reps</Text>
+              <Text style={[styles.label, isUr && { textAlign: 'right' }]}>{isUr ? 'تعداد' : 'Reps'}</Text>
               <TextInput style={styles.input} keyboardType="numeric" value={String(ex.reps)} onChangeText={v => updateExercise(idx, { reps: parseInt(v, 10) || 1 })} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Hold (s)</Text>
+              <Text style={[styles.label, isUr && { textAlign: 'right' }]}>{isUr ? 'روکیں (سیکنڈ)' : 'Hold (s)'}</Text>
               <TextInput style={styles.input} keyboardType="numeric" value={String(ex.hold_seconds)} onChangeText={v => updateExercise(idx, { hold_seconds: parseInt(v, 10) || 0 })} />
             </View>
           </View>
 
-          <Text style={styles.label}>Pain Warning</Text>
-          <TextInput style={styles.input} value={ex.pain_warning_en} onChangeText={v => updateExercise(idx, { pain_warning_en: v })} />
+          <Text style={[styles.label, isUr && { textAlign: 'right' }]}>
+            {isUr ? 'درد کی وارننگ' : 'Pain Warning'}
+          </Text>
+          <TextInput style={[styles.input, isUr && styles.urduInput]} value={ex.pain_warning_en} onChangeText={v => updateExercise(idx, { pain_warning_en: v })} />
         </GlassCard>
       ))}
 

@@ -84,3 +84,18 @@ export const BODY_AREAS = [
   { id: 'ankle', en: 'Ankle & Foot', ur: 'ٹخنہ' },
   { id: 'wrist', en: 'Wrist & Hand', ur: 'کلائی' },
 ];
+
+export function getBodyAreaLabel(area, isUr = false) {
+  const key = String(area || 'general').toLowerCase();
+  const match = BODY_AREAS.find((item) => item.id === key);
+  if (match) return isUr ? match.ur : match.en.toUpperCase();
+  return isUr ? 'عمومی' : key.toUpperCase();
+}
+
+export function getPlanStatusText(status, isUr = false, isArchived = false) {
+  if (isArchived) return isUr ? 'آرکائیو' : 'ARCHIVED';
+  const norm = String(status || 'draft').toLowerCase();
+  if (norm === 'approved') return isUr ? 'تصدیق شدہ' : 'APPROVED';
+  if (norm === 'draft') return isUr ? 'مسودہ' : 'DRAFT';
+  return isUr ? norm : norm.toUpperCase();
+}

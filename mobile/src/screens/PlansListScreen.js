@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS } from '../theme';
+import { COLORS, FONTS, getBodyAreaLabel, getPlanStatusText } from '../theme';
 import { t } from '../i18n';
 import {
   archivePlan,
@@ -260,20 +260,20 @@ export default function PlansListScreen({
               <View style={[styles.between, isUr && styles.rowReverse]}>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.patientTitle, isUr && styles.urduRight]}>{pl.patient_name || 'Patient'}</Text>
-                  <Text style={styles.metaText}>
-                    {(pl.body_area || 'general').toUpperCase()} • {String(pl.created_at || '').slice(0, 10)}
+                  <Text style={[styles.metaText, isUr && styles.urduRight]}>
+                    {getBodyAreaLabel(pl.body_area, isUr)} • {String(pl.created_at || '').slice(0, 10)}
                   </Text>
                 </View>
                 <View style={[styles.badgeRow, isUr && styles.rowReverse]}>
                   <View style={[styles.badge, pl.status === 'approved' ? styles.badgeTeal : styles.badgeCoral]}>
                     <Text style={[styles.badgeText, pl.status === 'approved' ? styles.badgeTextTeal : styles.badgeTextCoral]}>
-                      {(isArchived ? 'ARCHIVED' : pl.status || 'draft').toUpperCase()}
+                      {getPlanStatusText(pl.status, isUr, isArchived)}
                     </Text>
                   </View>
                   {hasActiveLink ? (
                     <View style={[styles.badge, styles.badgeTeal]}>
                       <Text style={[styles.badgeText, styles.badgeTextTeal]}>
-                        {t(lang, 'shareStatusActive').toUpperCase()}
+                        {isUr ? t(lang, 'shareStatusActive') : t(lang, 'shareStatusActive').toUpperCase()}
                       </Text>
                     </View>
                   ) : null}
@@ -281,8 +281,8 @@ export default function PlansListScreen({
               </View>
 
               {pl.share_expires_at && hasActiveLink ? (
-                <Text style={styles.expiryText}>
-                  Expires: {String(pl.share_expires_at).slice(0, 10)}
+                <Text style={[styles.expiryText, isUr && styles.urduRight]}>
+                  {isUr ? 'میعاد:' : 'Expires:'} {String(pl.share_expires_at).slice(0, 10)}
                 </Text>
               ) : null}
 
@@ -352,8 +352,8 @@ export default function PlansListScreen({
                       <Text style={styles.pickAvatarText}>{(pt.full_name || 'P').slice(0, 2).toUpperCase()}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.pickName}>{pt.full_name}</Text>
-                      <Text style={styles.metaText}>{(pt.body_area || 'general').toUpperCase()}</Text>
+                      <Text style={[styles.pickName, isUr && styles.urduRight]}>{pt.full_name}</Text>
+                      <Text style={[styles.metaText, isUr && styles.urduRight]}>{getBodyAreaLabel(pt.body_area, isUr)}</Text>
                     </View>
                     <Ionicons name="copy-outline" size={18} color={COLORS.primaryContainer} />
                   </ScaleButton>

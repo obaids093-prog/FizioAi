@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS } from '../theme';
+import { COLORS, FONTS, getBodyAreaLabel, getPlanStatusText } from '../theme';
 import { t } from '../i18n';
 import { resolveCallbackRequest } from '../services/api';
 import ScaleButton from '../components/ScaleButton';
@@ -13,9 +13,18 @@ import ErrorBanner from '../components/ErrorBanner';
 import { AnimatedEnter } from '../components/AnimatedPrimitives';
 import { HeroMicOrb } from '../components/MicWaveVisual';
 
-function getPlanStatusLabel(isApproved, isUr) {
-  if (isApproved) return isUr ? 'تصدیق شدہ' : 'APPROVED';
-  return isUr ? 'مسودہ' : 'DRAFT';
+function formatExerciseCount(count, isUr) {
+  const n = Number(count) || 0;
+  if (isUr) return `${n} ورزش`;
+  return `${n} ${n === 1 ? 'exercise' : 'exercises'}`;
+}
+
+function getPainLabel(level, isUr) {
+  const norm = String(level || 'mild').toLowerCase();
+  if (!isUr) return `${norm.toUpperCase()} PAIN`;
+  if (norm === 'sharp') return 'تیز درد';
+  if (norm === 'mild') return 'ہلکا درد';
+  return 'کوئی درد نہیں';
 }
 
 function WakeBanner({ isUr }) {
@@ -38,68 +47,107 @@ function computeAvgAdherence(data) {
   return 0;
 }
 
-function HomeKpiRow({ data, painAlerts, isUr }) {
+function HomeKpiRow({
+  data,
+  painAlerts,
+  isUr,
+  onPressPatients,
+  onPressPlans,
+  onPressAdherence,
+  onPressAlerts,
+}) {
   const avgAdherence = computeAvgAdherence(data);
   return (
     <AnimatedEnter index={0}>
       <View style={styles.bentoGrid}>
-        <View style={styles.bentoRow}>
-          <GlassCard variant="elevated" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
-            <View style={styles.kpiTopRow}>
-              <Text style={styles.kpiLbl}>{isUr ? 'فعال مریض' : 'Active Patients'}</Text>
-              <View style={styles.miniRing} />
-            </View>
-            <Text style={styles.kpiNum}>{data?.total_patients ?? 0}</Text>
-          </GlassCard>
-
-          <GlassCard variant="featured" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
-            <View style={styles.kpiTopRow}>
-              <Text style={[styles.kpiLbl, { color: 'rgba(255,255,255,0.88)' }]}>
-                {isUr ? 'کل پلانز' : 'Total Plans'}
-              </Text>
-              <View style={styles.miniBarsRow}>
-                <View style={[styles.miniBar, { height: 8, backgroundColor: 'rgba(255,255,255,0.65)' }]} />
-                <View style={[styles.miniBar, { height: 13, backgroundColor: 'rgba(255,255,255,0.85)' }]} />
-                <View style={[styles.miniBar, { height: 17, backgroundColor: '#FFFFFF' }]} />
+        <View style={[styles.bentoRow, isUr && styles.rowReverse]}>
+          <ScaleButton
+            containerStyle={styles.kpiWrap}
+            onPress={onPressPatients}
+            accessibilityLabel={isUr ? 'فعال مریض دیکھیں' : 'Open Active Patients'}
+          >
+            <GlassCard variant="elevated" radius={22} contentStyle={styles.kpiCard}>
+              <View style={[styles.kpiTopRow, isUr && styles.rowReverse]}>
+                <Text style={[styles.kpiLbl, isUr && styles.urduRight]}>
+                  {isUr ? 'فعال مریض' : 'Active Patients'}
+                </Text>
+                <View style={styles.miniRing} />
               </View>
-            </View>
-            <Text style={[styles.kpiNum, { color: '#FFFFFF' }]}>{data?.total_plans ?? 0}</Text>
-          </GlassCard>
+              <Text style={[styles.kpiNum, isUr && { textAlign: 'right' }]}>{data?.total_patients ?? 0}</Text>
+            </GlassCard>
+          </ScaleButton>
+
+          <ScaleButton
+            containerStyle={styles.kpiWrap}
+            onPress={onPressPlans}
+            accessibilityLabel={isUr ? 'کل پلانز دیکھیں' : 'Open Total Plans'}
+          >
+            <GlassCard variant="featured" radius={22} contentStyle={styles.kpiCard}>
+              <View style={[styles.kpiTopRow, isUr && styles.rowReverse]}>
+                <Text style={[styles.kpiLbl, { color: 'rgba(255,255,255,0.88)' }, isUr && styles.urduRight]}>
+                  {isUr ? 'کل پلانز' : 'Total Plans'}
+                </Text>
+                <View style={styles.miniBarsRow}>
+                  <View style={[styles.miniBar, { height: 8, backgroundColor: 'rgba(255,255,255,0.65)' }]} />
+                  <View style={[styles.miniBar, { height: 13, backgroundColor: 'rgba(255,255,255,0.85)' }]} />
+                  <View style={[styles.miniBar, { height: 17, backgroundColor: '#FFFFFF' }]} />
+                </View>
+              </View>
+              <Text style={[styles.kpiNum, { color: '#FFFFFF' }, isUr && { textAlign: 'right' }]}>
+                {data?.total_plans ?? 0}
+              </Text>
+            </GlassCard>
+          </ScaleButton>
         </View>
 
-        <View style={styles.bentoRow}>
-          <GlassCard variant="elevated" radius={22} style={styles.kpiWrap} contentStyle={styles.kpiCard}>
-            <View style={styles.kpiTopRow}>
-              <Text style={styles.kpiLbl}>{isUr ? 'اوسط پابندی' : 'Adherence Avg'}</Text>
-              <View style={styles.miniBarsRow}>
-                <View style={[styles.miniBar, { height: 9, backgroundColor: COLORS.primaryTintStrong }]} />
-                <View style={[styles.miniBar, { height: 15, backgroundColor: COLORS.primary }]} />
-                <View style={[styles.miniBar, { height: 12, backgroundColor: COLORS.primaryContainer }]} />
-              </View>
-            </View>
-            <Text style={[styles.kpiNum, { color: COLORS.primaryContainer }]}>{avgAdherence}%</Text>
-          </GlassCard>
-
-          <GlassCard
-            variant={painAlerts > 0 ? 'warning' : 'elevated'}
-            radius={22}
-            style={styles.kpiWrap}
-            contentStyle={styles.kpiCard}
+        <View style={[styles.bentoRow, isUr && styles.rowReverse]}>
+          <ScaleButton
+            containerStyle={styles.kpiWrap}
+            onPress={onPressAdherence}
+            accessibilityLabel={isUr ? 'پابندی کا تجزیہ دیکھیں' : 'Open Adherence Analytics'}
           >
-            <View style={styles.kpiTopRow}>
-              <Text style={[styles.kpiLbl, painAlerts > 0 && { color: COLORS.coralText }]}>
-                {isUr ? 'درد اور کال بیک' : 'Pain & Callbacks'}
+            <GlassCard variant="elevated" radius={22} contentStyle={styles.kpiCard}>
+              <View style={[styles.kpiTopRow, isUr && styles.rowReverse]}>
+                <Text style={[styles.kpiLbl, isUr && styles.urduRight]}>
+                  {isUr ? 'اوسط پابندی' : 'Adherence Avg'}
+                </Text>
+                <View style={styles.miniBarsRow}>
+                  <View style={[styles.miniBar, { height: 9, backgroundColor: COLORS.primaryTintStrong }]} />
+                  <View style={[styles.miniBar, { height: 15, backgroundColor: COLORS.primary }]} />
+                  <View style={[styles.miniBar, { height: 12, backgroundColor: COLORS.primaryContainer }]} />
+                </View>
+              </View>
+              <Text style={[styles.kpiNum, { color: COLORS.primaryContainer }, isUr && { textAlign: 'right' }]}>
+                {avgAdherence}%
               </Text>
-              <Ionicons
-                name={painAlerts > 0 ? 'alert-circle' : 'checkmark-circle-outline'}
-                size={18}
-                color={painAlerts > 0 ? COLORS.coralText : COLORS.primaryContainer}
-              />
-            </View>
-            <Text style={[styles.kpiNum, painAlerts > 0 && { color: COLORS.coralText }]}>
-              {painAlerts}
-            </Text>
-          </GlassCard>
+            </GlassCard>
+          </ScaleButton>
+
+          <ScaleButton
+            containerStyle={styles.kpiWrap}
+            onPress={onPressAlerts}
+            accessibilityLabel={isUr ? 'درد اور کال بیک الرٹس دیکھیں' : 'View Pain and Callback Alerts'}
+          >
+            <GlassCard
+              variant={painAlerts > 0 ? 'warning' : 'elevated'}
+              radius={22}
+              contentStyle={styles.kpiCard}
+            >
+              <View style={[styles.kpiTopRow, isUr && styles.rowReverse]}>
+                <Text style={[styles.kpiLbl, painAlerts > 0 && { color: COLORS.coralText }, isUr && styles.urduRight]}>
+                  {isUr ? 'درد اور کال بیک' : 'Pain & Callbacks'}
+                </Text>
+                <Ionicons
+                  name={painAlerts > 0 ? 'alert-circle' : 'checkmark-circle-outline'}
+                  size={18}
+                  color={painAlerts > 0 ? COLORS.coralText : COLORS.primaryContainer}
+                />
+              </View>
+              <Text style={[styles.kpiNum, painAlerts > 0 && { color: COLORS.coralText }, isUr && { textAlign: 'right' }]}>
+                {painAlerts}
+              </Text>
+            </GlassCard>
+          </ScaleButton>
         </View>
       </View>
     </AnimatedEnter>
@@ -123,7 +171,7 @@ function RecentPlansSection({ recentPlans, lang, isUr, onOpenPlan }) {
 
   return recentPlans.map((plan, idx) => {
     const isApproved = plan.status === 'approved';
-    const statusLabel = getPlanStatusLabel(isApproved, isUr);
+    const statusLabel = getPlanStatusText(plan.status, isUr);
     return (
       <AnimatedEnter key={plan.id} index={idx + 2}>
         <ScaleButton
@@ -132,16 +180,16 @@ function RecentPlansSection({ recentPlans, lang, isUr, onOpenPlan }) {
           scaleTo={0.98}
         >
           <GlassCard variant="default" radius={24} contentStyle={styles.planCard}>
-            <View style={styles.between}>
+            <View style={[styles.between, isUr && styles.rowReverse]}>
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>
                   {(plan.patient_name || 'P').slice(0, 2).toUpperCase()}
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.ptName}>{plan.patient_name || 'Patient'}</Text>
-                <Text style={styles.ptMeta}>
-                  {(plan.body_area || 'general').toUpperCase()} · {plan.exercises_count || 0} {isUr ? 'ورزشیں' : 'exercises'}
+                <Text style={[styles.ptName, isUr && styles.urduRight]}>{plan.patient_name || 'Patient'}</Text>
+                <Text style={[styles.ptMeta, isUr && styles.urduRight]}>
+                  {getBodyAreaLabel(plan.body_area, isUr)} · {formatExerciseCount(plan.exercises_count, isUr)}
                 </Text>
               </View>
               <View style={[styles.statusBadge, isApproved ? styles.statusApproved : styles.statusDraft]}>
@@ -157,7 +205,7 @@ function RecentPlansSection({ recentPlans, lang, isUr, onOpenPlan }) {
   });
 }
 
-function AlertsInboxSection({ openCallbacks, sharpLogs, busyId, lang, isUr, onOpenPatient, onResolve }) {
+function AlertsInboxSection({ openCallbacks, sharpLogs, busyId, lang, isUr, onOpenPatient, onResolve, onLayoutSection }) {
   if (openCallbacks.length === 0 && sharpLogs.length === 0) return null;
 
   const openWhatsApp = (phone, name) => {
@@ -169,16 +217,17 @@ function AlertsInboxSection({ openCallbacks, sharpLogs, busyId, lang, isUr, onOp
 
   return (
     <AnimatedEnter index={2}>
-      <Text style={[styles.sectionHeading, { color: COLORS.coralText }]}>
-        {t(lang, 'painAlertsQueue')}
-      </Text>
+      <View onLayout={onLayoutSection}>
+        <Text style={[styles.sectionHeading, { color: COLORS.coralText }, isUr && styles.urduRight]}>
+          {t(lang, 'painAlertsQueue')}
+        </Text>
       {openCallbacks.map((cb) => (
         <GlassCard key={cb.id} variant="warning" radius={22} style={styles.gap12} contentStyle={styles.alertCard}>
-          <View style={styles.between}>
+          <View style={[styles.between, isUr && styles.rowReverse]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.ptName}>{cb.patient_name || 'Patient'}</Text>
-              <Text style={styles.ptMeta}>
-                {(cb.body_area || 'general').toUpperCase()} · {String(cb.pain_level || 'mild').toUpperCase()} PAIN
+              <Text style={[styles.ptName, isUr && styles.urduRight]}>{cb.patient_name || 'Patient'}</Text>
+              <Text style={[styles.ptMeta, isUr && styles.urduRight]}>
+                {getBodyAreaLabel(cb.body_area, isUr)} · {getPainLabel(cb.pain_level, isUr)}
               </Text>
             </View>
             <ScaleButton
@@ -190,15 +239,15 @@ function AlertsInboxSection({ openCallbacks, sharpLogs, busyId, lang, isUr, onOp
               <Text style={styles.smallResolveText}>{t(lang, 'resolveAction')}</Text>
             </ScaleButton>
           </View>
-          <Text style={styles.alertNote}>{cb.note}</Text>
-          <View style={styles.alertActionRow}>
+          <Text style={[styles.alertNote, isUr && styles.urduRight]}>{cb.note}</Text>
+          <View style={[styles.alertActionRow, isUr && styles.rowReverse]}>
             {cb.patient_phone ? (
               <ScaleButton
                 style={styles.alertLinkBtn}
                 onPress={() => openWhatsApp(cb.patient_phone, cb.patient_name)}
               >
                 <Ionicons name="logo-whatsapp" size={15} color={COLORS.primaryContainer} />
-                <Text style={styles.alertLinkText}>WhatsApp</Text>
+                <Text style={styles.alertLinkText}>{isUr ? 'واٹس ایپ' : 'WhatsApp'}</Text>
               </ScaleButton>
             ) : null}
             {onOpenPatient && cb.patient_id ? (
@@ -219,18 +268,19 @@ function AlertsInboxSection({ openCallbacks, sharpLogs, busyId, lang, isUr, onOp
           style={styles.gap12}
           onPress={() => onOpenPatient?.(log.patient_id)}
         >
-          <GlassCard variant="warning" radius={20} contentStyle={styles.alertLogRow}>
+          <GlassCard variant="warning" radius={20} contentStyle={[styles.alertLogRow, isUr && styles.rowReverse]}>
             <Ionicons name="warning" size={18} color={COLORS.coralText} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.ptName}>{log.patient_name}</Text>
-              <Text style={styles.ptMeta}>
-                {String(log.pain_level || 'sharp').toUpperCase()} · {log.completed_date}
+              <Text style={[styles.ptName, isUr && styles.urduRight]}>{log.patient_name}</Text>
+              <Text style={[styles.ptMeta, isUr && styles.urduRight]}>
+                {getPainLabel(log.pain_level || 'sharp', isUr)} · {log.completed_date}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={COLORS.coralText} />
+            <Ionicons name={isUr ? 'chevron-back' : 'chevron-forward'} size={18} color={COLORS.coralText} />
           </GlassCard>
         </ScaleButton>
       ))}
+      </View>
     </AnimatedEnter>
   );
 }
@@ -243,6 +293,8 @@ export default function PhysioHomeScreen({
   data,
   onRefresh,
   onGoRecord,
+  onGoPatients,
+  onGoPlans,
   onOpenPlan,
   onOpenPatient,
 }) {
@@ -250,6 +302,8 @@ export default function PhysioHomeScreen({
   const isUr = lang === 'ur';
   const bottomPad = Math.max(insets.bottom, 12) + 132;
   const [busyCbId, setBusyCbId] = useState('');
+  const scrollRef = useRef(null);
+  const alertsYRef = useRef(0);
 
   const handleResolveCallback = async (cbId) => {
     setBusyCbId(cbId);
@@ -286,9 +340,36 @@ export default function PhysioHomeScreen({
   const openCallbacks = (data?.callbacks || []).filter((c) => c.status === 'open');
   const sharpLogs = (data?.pain_alerts_list || []).filter((item) => item.pain_level === 'sharp').slice(0, 4);
   const painAlerts = (data?.sharp_pain_alerts ?? 0) + (data?.open_callbacks_count ?? openCallbacks.length);
+  const firstAnalyticsPatientId =
+    data?.patient_cards?.[0]?.id ||
+    data?.patients?.[0]?.id ||
+    recentPlans?.[0]?.patient_id ||
+    null;
+
+  const handlePressAdherence = () => {
+    if (firstAnalyticsPatientId && onOpenPatient) {
+      onOpenPatient(firstAnalyticsPatientId);
+      return;
+    }
+    onGoPatients?.();
+  };
+
+  const handlePressAlerts = () => {
+    if (openCallbacks.length > 0 || sharpLogs.length > 0) {
+      scrollRef.current?.scrollTo({ y: Math.max(0, alertsYRef.current - 12), animated: true });
+      return;
+    }
+    Alert.alert(
+      t(lang, 'painAlertsQueue'),
+      isUr
+        ? 'اس وقت کسی مریض کا درد یا کال بیک الرٹ موجود نہیں ہے۔'
+        : 'All clear — 0 active pain or callback alerts right now.'
+    );
+  };
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.container}
       contentContainerStyle={{ paddingBottom: bottomPad }}
       showsVerticalScrollIndicator={false}
@@ -296,7 +377,15 @@ export default function PhysioHomeScreen({
     >
       {wakingUp && loading ? <WakeBanner isUr={isUr} /> : null}
 
-      <HomeKpiRow data={data} painAlerts={painAlerts} isUr={isUr} />
+      <HomeKpiRow
+        data={data}
+        painAlerts={painAlerts}
+        isUr={isUr}
+        onPressPatients={onGoPatients}
+        onPressPlans={onGoPlans}
+        onPressAdherence={handlePressAdherence}
+        onPressAlerts={handlePressAlerts}
+      />
 
       <AnimatedEnter index={1}>
         <GlassCard variant="elevated" radius={28} style={styles.heroMicWrap} contentStyle={styles.heroMicCard}>
@@ -318,9 +407,10 @@ export default function PhysioHomeScreen({
         isUr={isUr}
         onOpenPatient={onOpenPatient}
         onResolve={handleResolveCallback}
+        onLayoutSection={(e) => { alertsYRef.current = e.nativeEvent.layout.y; }}
       />
 
-      <Text style={styles.sectionHeading}>
+      <Text style={[styles.sectionHeading, isUr && styles.urduRight]}>
         {isUr ? 'آخری پلانز' : "Today's & Recent Plans"}
       </Text>
 
@@ -346,6 +436,7 @@ const styles = StyleSheet.create({
   wakeText: { flex: 1, fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.primaryContainer },
   bentoGrid: { gap: 10, marginBottom: 14 },
   bentoRow: { flexDirection: 'row', gap: 10 },
+  rowReverse: { flexDirection: 'row-reverse' },
   kpiWrap: { flex: 1 },
   kpiCard: { padding: 14, justifyContent: 'space-between', minHeight: 92 },
   kpiTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
@@ -413,4 +504,5 @@ const styles = StyleSheet.create({
   alertLogRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13 },
   centerCardWrap: { margin: 16 },
   urdu: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl' },
+  urduRight: { fontFamily: FONTS.urduRegular, writingDirection: 'rtl', textAlign: 'right' },
 });

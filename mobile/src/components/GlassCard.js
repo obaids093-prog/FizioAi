@@ -90,7 +90,7 @@ export default function GlassCard({
         blurMethod="dimezisBlurView"
         style={StyleSheet.absoluteFill}
       />
-      <View style={[styles.innerTint, { backgroundColor: variantBg }, contentStyle]}>
+      <View style={[styles.innerTint, variant !== 'pill' && styles.innerTintFull, { backgroundColor: variantBg }, contentStyle]}>
         {variant === 'elevated' && (
           <LinearGradient
             colors={['rgba(255, 255, 255, 0.45)', 'rgba(255, 255, 255, 0)']}
@@ -124,8 +124,10 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   innerTint: {
-    width: '100%',
     position: 'relative',
+  },
+  innerTintFull: {
+    width: '100%',
   },
   topSheen: {
     position: 'absolute',

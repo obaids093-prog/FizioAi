@@ -180,6 +180,7 @@ const styles = StyleSheet.create({
   },
   glassFill: {
     flex: 1,
+    width: '100%',
   },
   barShadow: {
     shadowColor: COLORS.shadow,

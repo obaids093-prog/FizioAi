@@ -277,7 +277,7 @@ export default function ProfileScreen({
           />
 
           <View style={[styles.twoColRow, isUr && styles.rowReverse]}>
-            <View style={{ flex: 1 }}>
+            <View style={styles.twoColItem}>
               <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'phoneProfileLabel')}</Text>
               <TextInput
                 style={[styles.input, isUr && styles.rtlInput]}
@@ -288,7 +288,7 @@ export default function ProfileScreen({
                 placeholderTextColor="#7B9598"
               />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={styles.twoColItem}>
               <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'regNumberLabel')}</Text>
               <TextInput
                 style={[styles.input, isUr && styles.rtlInput]}
@@ -324,13 +324,13 @@ export default function ProfileScreen({
               onPress={() => setDefaultPlanLang('ur')}
             >
               <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.langPillText, defaultPlanLang === 'ur' && styles.langPillTextActive]}>
-                Urdu (اردو)
+                {isUr ? 'اردو بنیادی' : 'Urdu (اردو)'}
               </Text>
             </ScaleButton>
           </View>
 
           <Text style={[styles.label, isUr && styles.urduRight]}>{t(lang, 'whatsappTemplateLabel')}</Text>
-          <Text style={styles.helperText}>{t(lang, 'whatsappPlaceholders')}</Text>
+          <Text style={[styles.helperText, isUr && styles.urduRight]}>{t(lang, 'whatsappPlaceholders')}</Text>
           <TextInput
             style={[styles.input, styles.templateInput, isUr && styles.rtlInput]}
             multiline
@@ -456,8 +456,10 @@ export default function ProfileScreen({
           <View style={styles.modalCard}>
             <Ionicons name="warning" size={34} color={COLORS.errorText} style={{ alignSelf: 'center', marginBottom: 6 }} />
             <Text style={[styles.modalTitle, { color: COLORS.errorText, textAlign: 'center' }]}>{t(lang, 'deleteAccount')}</Text>
-            <Text style={styles.warnDesc}>{t(lang, 'deleteAccountWarning')}</Text>
-            <Text style={styles.helperText}>Type DELETE to confirm:</Text>
+            <Text style={[styles.warnDesc, isUr && styles.urdu]}>{t(lang, 'deleteAccountWarning')}</Text>
+            <Text style={[styles.helperText, isUr && styles.urduRight]}>
+              {isUr ? 'تصدیق کے لیے DELETE لکھیں:' : 'Type DELETE to confirm:'}
+            </Text>
             <TextInput
               style={[styles.input, { marginBottom: 14, borderColor: COLORS.errorBorder }]}
               value={deleteConfirmInput}
@@ -490,7 +492,8 @@ const styles = StyleSheet.create({
   cardGap: { marginBottom: 12 },
   rowReverse: { flexDirection: 'row-reverse' },
   profileTopCentered: { padding: 20, alignItems: 'center', gap: 6 },
-  twoColRow: { flexDirection: 'row', gap: 10 },
+  twoColRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  twoColItem: { flex: 1, minWidth: 132 },
   bottomActionsRow: { flexDirection: 'row', gap: 10 },
   avatarWrap: { position: 'relative', marginBottom: 4 },
   avatarImg: { width: 80, height: 80, borderRadius: 40, borderWidth: 2.5, borderColor: '#FFFFFF' },

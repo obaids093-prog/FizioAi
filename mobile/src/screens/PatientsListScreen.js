@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS } from '../theme';
+import { COLORS, FONTS, getBodyAreaLabel, getPlanStatusText } from '../theme';
 import { t } from '../i18n';
 import { archivePatient, listPatients, restorePatient } from '../services/api';
 import ProgressRing from '../components/ProgressRing';
@@ -91,21 +91,21 @@ function PatientCardRow({ pt, idx, lang, isUr, onEdit, onArchiveOrRestore, onOpe
             </View>
             <View style={styles.center}>
               <Text style={[styles.patientName, isUr && styles.urduRight]}>{pt.full_name}</Text>
-              <Text style={styles.metaText}>
-                {(pt.body_area || 'general').toUpperCase()} • {plansCount} {planUnit}
+              <Text style={[styles.metaText, isUr && styles.urduRight]}>
+                {getBodyAreaLabel(pt.body_area, isUr)} • {plansCount} {planUnit}
               </Text>
 
               {hasPlans && (pt.latest_plan_status || pt.active_share_token) ? (
                 <View style={[styles.badgeRow, isUr && styles.rowReverse]}>
                   {pt.latest_plan_status ? (
                     <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{String(pt.latest_plan_status).toUpperCase()}</Text>
+                      <Text style={styles.badgeText}>{getPlanStatusText(pt.latest_plan_status, isUr)}</Text>
                     </View>
                   ) : null}
                   {pt.active_share_token ? (
                     <View style={[styles.badge, styles.badgeActive]}>
                       <Text style={[styles.badgeText, { color: COLORS.primaryContainer }]}>
-                        {t(lang, 'shareStatusActive').toUpperCase()}
+                        {isUr ? t(lang, 'shareStatusActive') : t(lang, 'shareStatusActive').toUpperCase()}
                       </Text>
                     </View>
                   ) : null}

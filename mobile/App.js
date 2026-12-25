@@ -32,10 +32,11 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const LANG_KEY = 'fizioai_lang';
 const ONBOARD_KEY = 'fizioai_onboarded_v2';
 
-function getSplashStatus(fontsLoaded, sessionChecked) {
-  if (!fontsLoaded) return 'Loading typography...';
-  if (!sessionChecked) return 'Restoring session...';
-  return 'Preparing your workspace';
+function getSplashStatus(fontsLoaded, sessionChecked, lang = 'en') {
+  const isUr = lang === 'ur';
+  if (!fontsLoaded) return isUr ? 'فونٹس لوڈ ہو رہے ہیں...' : 'Loading typography...';
+  if (!sessionChecked) return isUr ? 'سیشن بحال ہو رہا ہے...' : 'Restoring session...';
+  return isUr ? 'آپ کا کلینک تیار ہو رہا ہے' : 'Preparing your workspace';
 }
 
 function computeSplashProgress(fontsLoaded, sessionChecked, serverChecked) {
@@ -65,7 +66,11 @@ function AppHeader({ topInset, isUr, subtitle, userName, avatarUrl, onToggleLang
         </View>
       </View>
 
-      <ScaleButton onPress={onToggleLang} accessibilityLabel="Toggle language EN or Urdu">
+      <ScaleButton
+        onPress={onToggleLang}
+        containerStyle={styles.langToggleBtn}
+        accessibilityLabel="Toggle language EN or Urdu"
+      >
         <GlassCard variant="pill" radius={22} contentStyle={styles.headerActionBtn}>
           <View style={[styles.langChip, !isUr && styles.langChipActive]}>
             <Text style={[styles.langEn, !isUr && styles.langChipTextActive]}>EN</Text>
@@ -225,6 +230,8 @@ function PhysioWorkspace({
         data={progressData}
         onRefresh={loadData}
         onGoRecord={() => switchPhysioTab('new_plan')}
+        onGoPatients={() => switchPhysioTab('patients')}
+        onGoPlans={() => switchPhysioTab('plans')}
         onOpenPlan={(planId) => openPlanById(planId, 'home')}
         onOpenPatient={openPatientDetail}
       />
@@ -469,7 +476,7 @@ function MainApp() {
       <SplashView
         fontsLoaded={fontsLoaded}
         progress={computeSplashProgress(fontsLoaded, sessionChecked, serverChecked)}
-        statusText={getSplashStatus(fontsLoaded, sessionChecked)}
+        statusText={getSplashStatus(fontsLoaded, sessionChecked, lang)}
       />
     );
   }
@@ -623,6 +630,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     flexShrink: 0,
+  },
+  langToggleBtn: {
+    flexShrink: 0,
+    alignSelf: 'center',
   },
   langChip: {
     minHeight: 28,
