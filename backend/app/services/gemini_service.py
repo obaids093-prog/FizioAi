@@ -96,33 +96,48 @@ def _extract_json(raw_text: str) -> dict:
 
 FALLBACK_GEMINI_MODEL = "gemini-2.5-flash-lite"
 
+OPENROUTER_FREE_MODELS = [
+    ("nvidia/nemotron-3.5-super-vl:free", {"enabled": False}),
+    ("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", {"enabled": False}),
+    ("openrouter/free", {"effort": "minimal", "exclude": True}),
+]
+
 
 def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
     api_key = Config.GEMINI_API_KEY
     last_err = None
 
-    for attempt in range(2):
-        if attempt > 0:
-            time.sleep(1.5 * attempt)
+    for idx, (model_id, reasoning_cfg) in enumerate(OPENROUTER_FREE_MODELS):
+        if idx > 0:
+            time.sleep(0.5)
 
-        res = requests.post(
-            "https://openrouter.ai/api/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": JSON_CONTENT_TYPE,
-            },
-            json={
-                "model": "openrouter/free",
-                "temperature": temperature,
-                "max_tokens": 4096,
-                "reasoning": {"exclude": True},
-                "messages": [{"role": "user", "content": prompt_text}],
-            },
-            timeout=60,
-        )
+        try:
+            res = requests.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": JSON_CONTENT_TYPE,
+                },
+                json={
+                    "model": model_id,
+                    "temperature": temperature,
+                    "max_tokens": 2600,
+                    "reasoning": reasoning_cfg,
+                    "messages": [{"role": "user", "content": prompt_text}],
+                },
+                timeout=25,
+            )
+        except requests.RequestException as exc:
+            logger.warning("OpenRouter (%s) network/timeout error: %s", model_id, type(exc).__name__)
+            last_err = AIServiceError(
+                "AI service timed out (code AI_TIMEOUT). Please try again.",
+                code="AI_TIMEOUT",
+                status_code=504,
+            )
+            continue
 
         if res.status_code == 429:
-            logger.warning("OpenRouter rate limit (429) on attempt %s", attempt + 1)
+            logger.warning("OpenRouter (%s) rate limit (429)", model_id)
             last_err = AIServiceError(
                 "AI is busy, try again in a minute (code 429)",
                 code="RATE_LIMITED",
@@ -131,7 +146,7 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
             continue
 
         if not res.ok:
-            logger.warning("OpenRouter HTTP %s: %s", res.status_code, res.text[:300])
+            logger.warning("OpenRouter (%s) HTTP %s: %s", model_id, res.status_code, res.text[:300])
             last_err = AIServiceError(
                 f"AI service error (code {res.status_code}). Please try again.",
                 code="AI_HTTP_ERROR",
@@ -142,7 +157,7 @@ def _call_openrouter(prompt_text: str, temperature: float = 0.25) -> str:
         data = res.json()
         choice = (data.get("choices") or [{}])[0]
         finish_reason = choice.get("finish_reason")
-        logger.info("OpenRouter model=%s finish_reason=%s", data.get("model"), finish_reason)
+        logger.info("OpenRouter model=%s finish_reason=%s", data.get("model") or model_id, finish_reason)
 
         if finish_reason == "content_filter":
             raise AIServiceError(
@@ -201,22 +216,31 @@ def _call_gemini_model(
         if attempt > 0:
             time.sleep(1.5 * attempt)
 
-        res = requests.post(
-            url,
-            headers={
-                "Content-Type": JSON_CONTENT_TYPE,
-                "x-goog-api-key": api_key,
-            },
-            json={
-                "contents": [{"parts": parts}],
-                "generationConfig": gen_config,
-                "safetySettings": [
-                    {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
-                    {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
-                ],
-            },
-            timeout=60,
-        )
+        try:
+            res = requests.post(
+                url,
+                headers={
+                    "Content-Type": JSON_CONTENT_TYPE,
+                    "x-goog-api-key": api_key,
+                },
+                json={
+                    "contents": [{"parts": parts}],
+                    "generationConfig": gen_config,
+                    "safetySettings": [
+                        {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
+                        {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
+                    ],
+                },
+                timeout=35,
+            )
+        except requests.RequestException as exc:
+            logger.warning("Gemini (%s) network/timeout error: %s", model, type(exc).__name__)
+            last_err = AIServiceError(
+                "AI service timed out (code AI_TIMEOUT). Please try again.",
+                code="AI_TIMEOUT",
+                status_code=504,
+            )
+            continue
 
         if res.status_code == 429:
             logger.warning("Gemini (%s) 429 rate limit on attempt %s", model, attempt + 1)

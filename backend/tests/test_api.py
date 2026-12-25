@@ -739,3 +739,50 @@ def test_owasp_security_guards(client, monkeypatch):
         json={"plan_id": "plan-b-0000000002", "pain_level": "sharp", "note": "Need help"},
     )
     assert res_bola_cb.status_code == 403
+
+
+def test_openrouter_timeout_failover_and_504(monkeypatch):
+    import requests as req_mod
+    from app.services import gemini_service
+
+    tried_models = []
+
+    class FakeResp:
+        def __init__(self, status_code=200, data=None, text=""):
+            self.status_code = status_code
+            self.ok = 200 <= status_code < 300
+            self._data = data or {}
+            self.text = text
+
+        def json(self):
+            return self._data
+
+    def fake_post_timeout_then_ok(url, headers=None, json=None, timeout=None):
+        model = (json or {}).get("model")
+        tried_models.append(model)
+        if len(tried_models) == 1:
+            raise req_mod.ReadTimeout("upstream slow")
+        return FakeResp(
+            200,
+            {
+                "model": model,
+                "choices": [{"finish_reason": "stop", "message": {"content": '{"needs_clarification": false}'}}],
+            },
+        )
+
+    monkeypatch.setattr(gemini_service.Config, "GEMINI_API_KEY", "sk-or-test-key")
+    monkeypatch.setattr(gemini_service.requests, "post", fake_post_timeout_then_ok)
+    monkeypatch.setattr(gemini_service.time, "sleep", lambda _: None)
+
+    out = gemini_service._call_gemini([{"text": "Chin tucks 3x10"}])
+    assert '"needs_clarification": false' in out
+    assert len(tried_models) == 2
+
+    def fake_post_all_timeout(url, headers=None, json=None, timeout=None):
+        raise req_mod.ReadTimeout("upstream slow")
+
+    monkeypatch.setattr(gemini_service.requests, "post", fake_post_all_timeout)
+    with pytest.raises(gemini_service.AIServiceError) as exc_info:
+        gemini_service._call_gemini([{"text": "Chin tucks 3x10"}])
+    assert exc_info.value.status_code == 504
+    assert exc_info.value.code == "AI_TIMEOUT"
